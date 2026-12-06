@@ -41,6 +41,21 @@ jobs:
           "$SDKMANAGER" --install "build-tools;36.1.0" >/dev/null 2>&1 || \
             echo "build-tools 36.1.0 不可用，交给 Gradle 自动解析"
 
+      - name: Decode CI keystore
+        run: |
+          if [ -z "$CI_KEYSTORE_B64" ]; then
+            echo "没有 CI_KEYSTORE_BASE64，退回默认 debug 签名（每次构建签名都会变）"
+            exit 0
+          fi
+          echo "$CI_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ci-debug.jks"
+          echo "CI_KEYSTORE_PATH=$RUNNER_TEMP/ci-debug.jks" >> "$GITHUB_ENV"
+          echo "CI_KEYSTORE_PASSWORD=$CI_KEYSTORE_PW" >> "$GITHUB_ENV"
+          echo "CI_KEY_ALIAS=$CI_KEY_ALIAS" >> "$GITHUB_ENV"
+        env:
+          CI_KEYSTORE_B64: ${{ secrets.CI_KEYSTORE_BASE64 }}
+          CI_KEYSTORE_PW: ${{ secrets.CI_KEYSTORE_PASSWORD }}
+          CI_KEY_ALIAS: ${{ secrets.CI_KEY_ALIAS }}
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -48,6 +63,11 @@ jobs:
 
       - name: Compile debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Verify signing certificate
+        run: |
+          BT=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs app/build/outputs/apk/debug/*.apk | head -6
 
       - name: Upload APK
         if: success()

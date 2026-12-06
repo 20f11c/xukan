@@ -38,6 +38,23 @@ android {
                 keyPassword = keystoreProps.getProperty("keyPassword")
             }
         }
+        /**
+         * CI 固定调试签名。
+         *
+         * 默认的 debug 签名是每台机器各自生成的，GitHub runner 每次都是新机器，
+         * 于是「装上—更新」永远报签名不一致，必须先卸载（数据全丢）。
+         * 这里从仓库 Secret 解出一份固定的密钥库，路径由 CI_KEYSTORE_PATH 注入；
+         * 本地没有这个环境变量时，自动退回默认 debug 签名，不影响本地开发。
+         */
+        val ciKeystore = System.getenv("CI_KEYSTORE_PATH")
+        if (ciKeystore != null && file(ciKeystore).exists()) {
+            create("ci") {
+                storeFile = file(ciKeystore)
+                storePassword = System.getenv("CI_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CI_KEY_ALIAS")
+                keyPassword = System.getenv("CI_KEY_PASSWORD") ?: System.getenv("CI_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -47,6 +64,8 @@ android {
             // 无障碍设置里也能一眼分清哪个是哪个。
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            // CI 上换成固定签名，新包可以直接覆盖旧包
+            signingConfigs.findByName("ci")?.let { signingConfig = it }
         }
         release {
             // 生产形态：R8 混淆 + 资源压缩

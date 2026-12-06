@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,18 +21,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shortdrama.assist.rules.RuleSubscription
 import com.shortdrama.assist.ui.kit.Card
 import com.shortdrama.assist.ui.kit.Chevron
+import com.shortdrama.assist.ui.kit.CompactButton
 import com.shortdrama.assist.ui.kit.Divider
+import com.shortdrama.assist.ui.kit.Dot
 import com.shortdrama.assist.ui.kit.EmptyState
 import com.shortdrama.assist.ui.kit.Footnote
-import com.shortdrama.assist.ui.kit.Gap
-import com.shortdrama.assist.ui.kit.IconAction
 import com.shortdrama.assist.ui.kit.Screen
+import com.shortdrama.assist.ui.kit.SecondaryButton
 import com.shortdrama.assist.ui.kit.SectionLabel
 import com.shortdrama.assist.ui.kit.Toggle
 import com.shortdrama.assist.ui.kit.rememberTapFeedback
@@ -45,81 +45,107 @@ import com.shortdrama.assist.ui.theme.LocalPalette
 /**
  * 订阅列表。
  *
- * 行本身打开详情，右侧开关单独可点——两个目标都给了明确语义，
- * 不会出现「点开关却进了详情」或者「开关没有名字」。
+ * 这一页之前的毛病是「信息给开发者看」：行里写域名、条数、版本号，
+ * 用户其实只想知道「这个源现在在不在用」。所以现在一行只有两件事：
+ * **名字** 和 **状态**（生效中 / 已停用 / 更新失败），失败行就地给「重试」。
+ * 版本、包名、签名这些挪到详情页的「高级信息」里。
  */
 @Composable
 fun SubscribeScreen(
     subscriptions: List<RuleSubscription>,
     checking: Boolean,
+    lastCheckedText: String,
     onRefreshAll: () -> Unit,
     onAdd: () -> Unit,
+    onRestoreOfficial: () -> Unit,
     onToggle: (RuleSubscription, Boolean) -> Unit,
     onOpen: (RuleSubscription) -> Unit,
-    footerText: String,
+    onRetry: (RuleSubscription) -> Unit,
     bottomInset: Dp,
 ) {
-    Screen(
-        title = "订阅",
-        actions = {
-            IconAction(
-                icon = Icons.Filled.Refresh,
-                label = "刷新全部",
-                onClick = onRefreshAll,
-                enabled = !checking,
-            )
-            IconAction(
-                icon = Icons.Filled.Add,
-                label = "添加订阅",
-                onClick = onAdd,
-            )
-        },
-        bottomInset = bottomInset,
-    ) {
-        if (subscriptions.isEmpty()) {
-            Gap(AppSpace.xl)
+    val p = LocalPalette.current
+    val enabledCount = subscriptions.count { it.enabled }
+    val empty = subscriptions.isEmpty()
+
+    Screen(title = "订阅", bottomInset = bottomInset) {
+        Card {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(AppSpace.l),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (empty) "还没有规则源" else "$enabledCount 个源生效",
+                        style = AppType.row,
+                        color = p.ink,
+                    )
+                    Spacer(Modifier.height(AppSpace.xs))
+                    Text(
+                        text = if (empty) {
+                            "添加一个地址，或直接恢复内置官方源"
+                        } else {
+                            "最近检查 $lastCheckedText"
+                        },
+                        style = AppType.caption,
+                        color = p.inkMuted,
+                    )
+                }
+                Spacer(Modifier.width(AppSpace.m))
+                CompactButton(
+                    text = if (checking) "检查中…" else "全部检查",
+                    onClick = onRefreshAll,
+                    enabled = !checking && !empty,
+                )
+            }
+        }
+
+        if (empty) {
+            Spacer(Modifier.height(AppSpace.m))
             Card {
                 EmptyState(
-                    title = "还没有规则源",
-                    message = "添加一个 JSON 地址就能开始；也可以用内置的官方源。",
-                    actionLabel = "添加订阅",
-                    onAction = onAdd,
+                    title = "恢复官方源就能开始",
+                    message = "规则源是一段 JSON 地址，说明「看到什么文案就做什么动作」。官方源已内置，随时可以恢复。",
+                    actionLabel = "恢复官方源",
+                    onAction = onRestoreOfficial,
                 )
             }
-                return@Screen
-        }
-
-        SectionLabel("规则来源")
-        Card {
-            subscriptions.forEachIndexed { index, sub ->
-                if (index > 0) Divider()
-                SubscribeRow(
-                    sub = sub,
-                    onToggle = { onToggle(sub, it) },
-                    onOpen = { onOpen(sub) },
-                )
+        } else {
+            SectionLabel("规则来源")
+            Card {
+                subscriptions.forEachIndexed { index, sub ->
+                    if (index > 0) Divider()
+                    SourceRow(
+                        sub = sub,
+                        onToggle = { onToggle(sub, it) },
+                        onOpen = { onOpen(sub) },
+                        onRetry = { onRetry(sub) },
+                    )
+                }
             }
         }
-        if (footerText.isNotEmpty()) {
-            Footnote(footerText)
-        }
 
+        Spacer(Modifier.height(AppSpace.xl))
+        Column(modifier = Modifier.padding(horizontal = AppSpace.l)) {
+            SecondaryButton(text = "添加规则源", onClick = onAdd)
+        }
         Footnote(
-            "规则包只是一个 JSON：说明「看到什么文案就做什么动作」。" +
-                "它不执行任何远程代码，也拿不到你的剪贴板和账号。",
+            "规则源只在本机解析，不执行远程代码，也拿不到你的剪贴板和账号。" +
+                "规则文件改名后，回这里点开对应源改地址即可。",
         )
     }
 }
 
 @Composable
-private fun SubscribeRow(
+private fun SourceRow(
     sub: RuleSubscription,
     onToggle: (Boolean) -> Unit,
     onOpen: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val p = LocalPalette.current
     val feedback = rememberTapFeedback()
-    val failed = sub.lastError != null
+    val failed = sub.lastError != null && sub.enabled
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -137,13 +163,40 @@ private fun SubscribeRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(AppSpace.xs))
-            Text(
-                text = subtitleOf(sub),
-                style = AppType.note,
-                color = if (failed) p.danger else p.inkMuted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dot(
+                    color = when {
+                        failed -> p.danger
+                        sub.enabled -> p.assert
+                        else -> p.track
+                    },
+                    size = 7.dp,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = statusOf(sub),
+                    style = AppType.caption,
+                    color = if (failed) p.danger else p.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (failed) {
+                    Spacer(Modifier.width(AppSpace.s))
+                    Text(
+                        text = "重试",
+                        style = AppType.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = p.ink,
+                        modifier = Modifier
+                            .clip(RetryShape)
+                            .clickable(role = Role.Button) {
+                                feedback.tap()
+                                onRetry()
+                            }
+                            .padding(horizontal = AppSpace.s, vertical = 2.dp),
+                    )
+                }
+            }
         }
         Spacer(Modifier.width(AppSpace.s))
         Box(
@@ -167,23 +220,13 @@ private fun SubscribeRow(
     }
 }
 
-/** 副标题优先显示错误，其次显示「host · N 条 · 版本」。 */
-private fun subtitleOf(sub: RuleSubscription): String {
-    val parts = mutableListOf<String>()
-    hostOf(sub.url).takeIf { it.isNotEmpty() }?.let { parts.add(it) }
-    if (sub.lastError != null) {
-        parts.add("更新失败")
-        parts.add(sub.lastError)
-        return parts.joinToString(" · ")
-    }
-    if (sub.ruleCount > 0) parts.add("${sub.ruleCount} 条")
-    sub.version?.takeIf { it.isNotEmpty() }?.let { parts.add("v$it") }
-    return parts.joinToString(" · ")
+/** 一行状态说明。技术字段（版本/条数）只在生效时带一个条数，其余都进详情。 */
+private fun statusOf(sub: RuleSubscription): String = when {
+    !sub.enabled && sub.lastError != null -> "已停用 · 上次更新失败"
+    !sub.enabled -> "已停用"
+    sub.lastError != null -> "更新失败 · ${sub.lastError}"
+    sub.ruleCount > 0 -> "生效中 · ${sub.ruleCount} 条规则"
+    else -> "生效中"
 }
 
-private fun hostOf(url: String): String = try {
-    val host = java.net.URI(url).host ?: ""
-    if (host.endsWith("jsdelivr.net")) "jsdelivr" else host
-} catch (_: Throwable) {
-    ""
-}
+private val RetryShape = RoundedCornerShape(8.dp)

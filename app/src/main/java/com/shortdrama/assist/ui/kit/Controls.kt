@@ -241,6 +241,32 @@ fun IconAction(
     }
 }
 
+/** 小尺寸文字按钮：用在卡片行尾（全部检查、重试这类局部动作）。热区仍有 36dp。 */
+@Composable
+fun CompactButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val p = LocalPalette.current
+    Box(
+        modifier = modifier
+            .clip(AppShape.segment)
+            .border(1.dp, p.hairline, AppShape.segment)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 36.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = AppType.note.copy(fontWeight = FontWeight.Medium),
+            color = if (enabled) p.ink else p.inkMuted,
+        )
+    }
+}
+
 /** 输入框：无边框，沉底底色；占位符是独立节点，读屏不会念两遍。 */
 @Composable
 fun Field(

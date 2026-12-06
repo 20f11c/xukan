@@ -60,8 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
+import com.shortdrama.assist.util.relativeTime
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -360,7 +359,25 @@ private fun RootApp(initialExtra: String?) {
                     persist(subscriptions.map { if (it.id == sub.id) it.copy(enabled = on) else it })
                 },
                 onOpen = { sub -> push(DETAIL_PREFIX + sub.id) },
-                footerText = footerFor(subscriptions, packages),
+                lastCheckedText = relativeTime(subscriptions.maxOfOrNull { it.lastCheckedAt } ?: 0L),
+                onRestoreOfficial = {
+                    scope.launch {
+                        val list = withContext(Dispatchers.IO) {
+                            SubscriptionStore.upsert(ctx, SubscriptionStore.defaults())
+                        }
+                        val official = list.firstOrNull { it.id == RuleStore.OFFICIAL_ID }
+                        val fetched = if (official != null) refresh(official) else null
+                        persist(
+                            list.map { if (fetched != null && it.id == fetched.id) fetched else it },
+                        )
+                    }
+                },
+                onRetry = { sub ->
+                    scope.launch {
+                        val updated = refresh(sub)
+                        persist(subscriptions.map { if (it.id == sub.id) updated else it })
+                    }
+                },
                 bottomInset = bottomInset,
             )
 
@@ -591,33 +608,7 @@ private fun hostNameOf(url: String): String = try {
     url
 }
 
-private fun footerFor(subs: List<RuleSubscription>, pkg: Map<String, RulePackage?>): String {
-    if (subs.isEmpty()) return ""
-    val lastChecked = subs.maxOfOrNull { it.lastCheckedAt } ?: 0L
-    val version = pkg.values.filterNotNull().firstOrNull()?.version
-    val count = pkg.values.filterNotNull().sumOf { it.rules.size }
-    return buildString {
-        append("上次检查 ")
-        append(if (lastChecked > 0) relativeTime(lastChecked) else "从未")
-        if (version != null) {
-            append(" · 规则包 v")
-            append(version)
-            append(" · ")
-            append(count)
-            append(" 条")
-        }
-    }
-}
 
-private fun relativeTime(at: Long): String {
-    val delta = System.currentTimeMillis() - at
-    return when {
-        delta < 60_000 -> "刚刚"
-        delta < 3_600_000 -> "${delta / 60_000} 分钟前"
-        delta < 86_400_000 -> "${delta / 3_600_000} 小时前"
-        else -> SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(at))
-    }
-}
 
 private fun isIgnoringBattery(ctx: Context): Boolean {
     val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false

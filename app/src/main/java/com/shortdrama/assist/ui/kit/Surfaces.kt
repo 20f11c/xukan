@@ -85,7 +85,7 @@ fun Screen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = AppSpace.xl,
+                    start = AppSpace.l,
                     end = AppSpace.m,
                     top = if (onBack == null) AppSpace.s else 0.dp,
                     bottom = AppSpace.m,
@@ -114,7 +114,7 @@ fun Screen(
                     .fillMaxWidth()
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = bottomInset),
+                    .padding(bottom = bottomInset + AppSpace.s),
                 content = content,
             )
         } else {
@@ -149,7 +149,7 @@ fun SectionLabel(text: String, trailing: String? = null, modifier: Modifier = Mo
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = AppSpace.xl, end = AppSpace.xl, top = AppSpace.xl, bottom = AppSpace.s),
+            .padding(start = AppSpace.l, end = AppSpace.l, top = AppSpace.xxl, bottom = AppSpace.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text = text, style = AppType.caption, color = p.inkMuted, modifier = Modifier.weight(1f))
@@ -399,7 +399,7 @@ fun Footnote(text: String, modifier: Modifier = Modifier) {
         color = p.inkMuted,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = AppSpace.xl, end = AppSpace.xl, top = AppSpace.m, bottom = AppSpace.s),
+            .padding(start = AppSpace.l, end = AppSpace.l, top = AppSpace.m, bottom = AppSpace.s),
     )
 }
 

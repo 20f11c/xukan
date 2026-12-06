@@ -76,10 +76,7 @@ fun SettingsScreen(
                 subtitle = "红果免费短剧 · com.phoenix.read",
                 showChevron = false,
             )
-        }
-
-        SectionLabel("其他")
-        Card {
+            Divider()
             ListRow(
                 title = "恢复默认设置",
                 subtitle = "自动续播与广告跳过回到开启状态",

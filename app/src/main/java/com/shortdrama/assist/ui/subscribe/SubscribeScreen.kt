@@ -34,7 +34,6 @@ import com.shortdrama.assist.ui.kit.EmptyState
 import com.shortdrama.assist.ui.kit.Footnote
 import com.shortdrama.assist.ui.kit.Gap
 import com.shortdrama.assist.ui.kit.IconAction
-import com.shortdrama.assist.ui.kit.Notice
 import com.shortdrama.assist.ui.kit.Screen
 import com.shortdrama.assist.ui.kit.SectionLabel
 import com.shortdrama.assist.ui.kit.Toggle
@@ -105,9 +104,8 @@ fun SubscribeScreen(
             Footnote(footerText)
         }
 
-        SectionLabel("怎么用")
-        Notice(
-            text = "规则包是一个 JSON：说明「看到什么文案就做什么动作」。" +
+        Footnote(
+            "规则包只是一个 JSON：说明「看到什么文案就做什么动作」。" +
                 "它不执行任何远程代码，也拿不到你的剪贴板和账号。",
         )
     }
@@ -165,7 +163,7 @@ private fun SubscribeRow(
             Toggle(checked = sub.enabled)
         }
         Spacer(Modifier.width(AppSpace.xs))
-        Chevron(color = p.inkMuted)
+        Chevron(color = p.inkMuted, size = 10.dp)
     }
 }
 

@@ -23,14 +23,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept licenses and install SDK packages
+      # 托管 runner 自带 Android SDK（/usr/local/lib/android/sdk），
+      # 不再用 setup-android 动作：它固定执行 `sdkmanager tools`，
+      # 而新版 cmdline-tools 已经没有这个包，会直接失败。
+      - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager --install "platforms;android-36" "platform-tools" >/dev/null
-          sdkmanager --install "build-tools;36.1.0" >/dev/null 2>&1 || \
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | tail -1)"
+          SDKMANAGER="${SDKMANAGER:-$(command -v sdkmanager)}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "使用 sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-36" "platform-tools" >/dev/null
+          "$SDKMANAGER" --install "build-tools;36.1.0" >/dev/null 2>&1 || \
             echo "build-tools 36.1.0 不可用，交给 Gradle 自动解析"
 
       - name: Set up Gradle

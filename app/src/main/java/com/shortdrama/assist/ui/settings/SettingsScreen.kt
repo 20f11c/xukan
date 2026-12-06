@@ -1,103 +1,109 @@
 package com.shortdrama.assist.ui.settings
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.shortdrama.assist.DevLog
-import com.shortdrama.assist.ui.components.IosDivider
-import com.shortdrama.assist.ui.components.IosFootnote
-import com.shortdrama.assist.ui.components.IosGroup
-import com.shortdrama.assist.ui.components.IosPage
-import com.shortdrama.assist.ui.components.IosRow
-import com.shortdrama.assist.ui.components.IosSectionTitle
-import com.shortdrama.assist.ui.components.IosSegmented
-import com.shortdrama.assist.ui.components.IosSwitch
-import com.shortdrama.assist.ui.theme.LocalTokens
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import com.shortdrama.assist.ui.kit.Card
+import com.shortdrama.assist.ui.kit.ConfirmDialog
+import com.shortdrama.assist.ui.kit.Divider
+import com.shortdrama.assist.ui.kit.Footnote
+import com.shortdrama.assist.ui.kit.ListRow
+import com.shortdrama.assist.ui.kit.Screen
+import com.shortdrama.assist.ui.kit.SectionLabel
+import com.shortdrama.assist.ui.kit.SwitchRow
+import com.shortdrama.assist.ui.kit.Tone
+import com.shortdrama.assist.ui.kit.rememberTapFeedback
+import com.shortdrama.assist.ui.theme.AppSpace
 
 /**
- * 设置页只放"偏好"。
+ * 设置页只放"偏好"与"诊断入口"。
  *
- * 权限与运行状态一律在首页（单一真相源）；规则更新策略在每个订阅的详情页
- * （不同源可以不同节奏）。这里出现任何这三类内容都是重复。
+ * 权限与运行状态一律在首页（单一真相源）；规则更新策略在每个订阅的详情页。
+ * 这里出现这三类内容都是重复。
+ *
+ * 没有「外观」分组：深浅色跟随系统。上一版给了三段控件，
+ * 结果选了深色时状态栏图标还是黑的——系统栏外观不归 App 管。
  */
 @Composable
 fun SettingsScreen(
-    darkOverride: Int,
-    onDarkOverrideChange: (Int) -> Unit,
     devLogEnabled: Boolean,
+    logCount: Long,
     onDevLogToggle: (Boolean) -> Unit,
-    onOpenDevLog: () -> Unit,
+    onOpenLog: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     versionName: String,
-    onAbout: () -> Unit,
     onResetDefaults: () -> Unit,
+    bottomInset: Dp,
 ) {
-    val t = LocalTokens.current
-    val context = LocalContext.current
-    // 日志条数来自数据库，随写随变；这里 2 秒刷一次足够，别每次都查主线程
-    var logCount by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(devLogEnabled) {
-        while (true) {
-            logCount = withContext(Dispatchers.IO) { DevLog.rowCount() }
-            delay(2_000)
-        }
-    }
-    IosPage(title = "设置") {
-        IosSectionTitle("外观")
-        // iOS 的分段控件永远躺在一张白卡里，否则选中块的边界会消失在页面底色上
-        IosGroup {
-            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                IosSegmented(
-                    options = listOf("跟随系统", "浅色", "深色"),
-                    selectedIndex = darkOverride.coerceIn(0, 2),
-                    onSelect = onDarkOverrideChange,
-                )
-            }
+    val feedback = rememberTapFeedback()
+    var confirmReset by remember { mutableStateOf(false) }
+
+    Screen(title = "设置", bottomInset = bottomInset) {
+        SectionLabel("诊断")
+        Card {
+            ListRow(
+                title = "无障碍与运行状态",
+                subtitle = "连接、检测结果、节点数",
+                onClick = onOpenDiagnostics,
+            )
+            Divider()
+            ListRow(
+                title = "运行日志",
+                value = if (logCount > 0) "$logCount 条" else null,
+                onClick = onOpenLog,
+            )
+            Divider()
+            SwitchRow(
+                title = "记录运行日志",
+                subtitle = "写入本机 SQLite，重启不丢",
+                checked = devLogEnabled,
+                onCheckedChange = onDevLogToggle,
+            )
         }
 
-        IosSectionTitle("调试")
-        IosGroup {
-            IosRow(
-                title = "开发者日志",
-                subtitle = "写入本机 SQLite，重启不丢",
-                chevron = false,
-                trailing = {
-                    IosSwitch(checked = devLogEnabled, onCheckedChange = onDevLogToggle)
+        SectionLabel("关于")
+        Card {
+            ListRow(title = "版本", value = versionName, showChevron = false)
+            Divider()
+            ListRow(
+                title = "适用应用",
+                subtitle = "红果免费短剧 · com.phoenix.read",
+                showChevron = false,
+            )
+        }
+
+        SectionLabel("其他")
+        Card {
+            ListRow(
+                title = "恢复默认设置",
+                subtitle = "自动续播与广告跳过回到开启状态",
+                titleTone = Tone.Danger,
+                showChevron = false,
+                onClick = {
+                    feedback.strong()
+                    confirmReset = true
                 },
             )
-            IosDivider()
-            IosRow(
-                title = "查看运行日志",
-                value = if (logCount > 0) "$logCount 条" else null,
-                onClick = onOpenDevLog,
-            )
         }
-
-        IosSectionTitle("其他")
-        IosGroup {
-            IosRow(title = "关于续播", value = versionName, onClick = onAbout)
-            IosDivider()
-            IosRow(
-                title = "恢复默认设置",
-                titleColor = t.danger,
-                chevron = false,
-                onClick = onResetDefaults,
-            )
-        }
-
-        IosFootnote("权限与运行状态见首页 · 规则更新见订阅详情")
-        Spacer(Modifier.height(28.dp))
+        Footnote("权限与运行状态见首页 · 规则更新见订阅详情")
     }
+
+    ConfirmDialog(
+        visible = confirmReset,
+        title = "恢复默认设置？",
+        message = "自动续播与广告跳过会回到开启状态，其他设置不受影响。",
+        confirmLabel = "恢复",
+        destructive = true,
+        onConfirm = {
+            confirmReset = false
+            onResetDefaults()
+        },
+        onDismiss = { confirmReset = false },
+    )
 }

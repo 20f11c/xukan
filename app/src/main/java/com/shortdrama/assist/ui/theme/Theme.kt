@@ -6,50 +6,58 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
  * 主题入口。
  *
- * @param darkOverride `null` = 跟随系统（默认）；`true`/`false` = 用户手动覆盖。
+ * 只有一件事要定：跟随系统明暗。**不提供 App 内深浅色开关** —— 那会让状态栏、
+ * 系统对话框和 App 自己的判断分叉（上一版就出现过「选了深色、状态栏图标还是黑的」）。
+ * 想做深色看系统设置就够了。
  */
+val LocalPalette = staticCompositionLocalOf { LightPalette }
+
 @Composable
-fun ShortDramaTheme(
-    darkOverride: Boolean? = null,
+fun AppTheme(
+    /** 仅预览与截图用；运行时永远跟随系统。 */
+    dark: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
-    val dark = darkOverride ?: isSystemInDarkTheme()
-    val t = if (dark) DarkTokens else LightTokens
+    val isDark = dark ?: isSystemInDarkTheme()
+    val p = if (isDark) DarkPalette else LightPalette
 
-    val scheme = if (dark) {
+    val scheme = if (isDark) {
         darkColorScheme(
-            primary = t.accent,
-            onPrimary = Color(0xFF1A1200),
-            background = t.background,
-            onBackground = t.text,
-            surface = t.surface,
-            onSurface = t.text,
-            surfaceVariant = t.surface,
-            onSurfaceVariant = t.textSecondary,
-            outline = t.hairline,
-            error = t.danger,
+            primary = p.amber,
+            onPrimary = p.onAmber,
+            background = p.canvas,
+            onBackground = p.ink,
+            surface = p.card,
+            onSurface = p.ink,
+            surfaceVariant = p.sunken,
+            onSurfaceVariant = p.inkSoft,
+            outline = p.hairline,
+            error = p.danger,
+            onError = Color(0xFF1A1200),
         )
     } else {
         lightColorScheme(
-            primary = t.accentInk,
-            onPrimary = Color.White,
-            background = t.background,
-            onBackground = t.text,
-            surface = t.surface,
-            onSurface = t.text,
-            surfaceVariant = t.surface,
-            onSurfaceVariant = t.textSecondary,
-            outline = t.hairline,
-            error = t.danger,
+            primary = p.amber,
+            onPrimary = p.onAmber,
+            background = p.canvas,
+            onBackground = p.ink,
+            surface = p.card,
+            onSurface = p.ink,
+            surfaceVariant = p.sunken,
+            onSurfaceVariant = p.inkSoft,
+            outline = p.hairline,
+            error = p.danger,
+            onError = Color.White,
         )
     }
 
-    CompositionLocalProvider(LocalTokens provides t) {
+    CompositionLocalProvider(LocalPalette provides p) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

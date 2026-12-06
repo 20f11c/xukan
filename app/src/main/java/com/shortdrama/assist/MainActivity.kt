@@ -259,16 +259,15 @@ private fun RootApp(initialExtra: String?) {
             route == ROUTE_HOME -> HomeScreen(
                 running = running,
                 headline = when {
-                    !targetInstalled -> "未安装红果"
+                    !targetInstalled -> "无法运行"
                     running -> "正在续播"
-                    !a11yEnabledInSettings -> "未开启无障碍"
                     else -> "已暂停"
                 },
                 subtitle = when {
-                    !targetInstalled -> "装好$TARGET_NAME 后，规则才会开始工作"
-                    running -> buildSubtitle(enabledCount, autoContinueOn, adSkipOn)
-                    !a11yEnabledInSettings -> "没有无障碍服务，规则一条都不会执行。授予后回到这里即可。"
-                    else -> "两个功能都关着，所以现在什么都没做"
+                    !targetInstalled -> "没有找到$TARGET_NAME，装上后回来"
+                    running -> buildSubtitle(enabledCount, a11yConnected)
+                    !a11yEnabledInSettings -> "无障碍服务未开启，规则一条都不会执行"
+                    else -> "自动续播和广告跳过都关着，所以什么都没做"
                 },
                 autoContinue = autoContinueOn,
                 onAutoContinue = { on ->
@@ -281,21 +280,6 @@ private fun RootApp(initialExtra: String?) {
                     DevLog.event("app", "广告跳过 → $on", tag = "App")
                 },
                 permissions = listOf(
-                    PermissionRow(
-                        title = "无障碍服务",
-                        subtitle = when {
-                            a11yConnected -> null
-                            a11yEnabledInSettings -> "已勾选，等待系统连接"
-                            else -> "设置 → 无障碍 → 续播"
-                        },
-                        value = when {
-                            a11yConnected -> "运行中"
-                            a11yEnabledInSettings -> "连接中"
-                            else -> "未开启"
-                        },
-                        ok = a11yConnected,
-                        onClick = { AutoPlayAccessibilityService.openSettings(ctx) },
-                    ),
                     PermissionRow(
                         title = "后台运行",
                         subtitle = null,
@@ -333,6 +317,7 @@ private fun RootApp(initialExtra: String?) {
                     else -> null
                 },
                 onAction = { AutoPlayAccessibilityService.openSettings(ctx) },
+                onStatusClick = { AutoPlayAccessibilityService.openSettings(ctx) },
                 bottomInset = bottomInset,
             )
 
@@ -583,16 +568,9 @@ private fun RootApp(initialExtra: String?) {
     }
 }
 
-private fun buildSubtitle(enabledCount: Int, autoContinue: Boolean, adSkip: Boolean): String {
-    val features = buildList {
-        if (autoContinue) add("自动续播")
-        if (adSkip) add("广告跳过")
-    }.joinToString("、")
-    return if (features.isEmpty()) {
-        "$enabledCount 个规则源生效"
-    } else {
-        "$enabledCount 个规则源生效 · ${features}已开启"
-    }
+private fun buildSubtitle(enabledCount: Int, a11yConnected: Boolean): String {
+    val tail = if (a11yConnected) "无障碍已连接" else "等待系统连接"
+    return "$enabledCount 个规则源生效 · $tail"
 }
 
 private val STAT_COLORS = listOf(

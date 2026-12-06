@@ -3,6 +3,7 @@ package com.shortdrama.assist.ui.home
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -79,6 +82,7 @@ fun HomeScreen(
     statsFootnote: String,
     actionLabel: String?,
     onAction: () -> Unit,
+    onStatusClick: () -> Unit,
     bottomInset: Dp,
 ) {
     val p = LocalPalette.current
@@ -99,6 +103,12 @@ fun HomeScreen(
                         Modifier.border(1.dp, p.hairline, AppShape.card)
                     },
                 )
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = "打开无障碍设置",
+                    onClick = onStatusClick,
+                )
+                .semantics(mergeDescendants = true) {}
                 .padding(AppSpace.xl),
         ) {
             Row(verticalAlignment = Alignment.Top) {
@@ -135,7 +145,7 @@ fun HomeScreen(
             )
         }
 
-        SectionLabel("运行状态")
+        SectionLabel("其他权限")
         Card {
             permissions.forEachIndexed { index, row ->
                 if (index > 0) Divider()

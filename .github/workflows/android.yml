@@ -13,6 +13,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -54,6 +56,23 @@ jobs:
           name: app-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      # 产出一个固定地址的调试包：Releases 里 `debug` 这个 tag 每次 push 覆盖。
+      # 这样不用登录也能下载，手机浏览器和 GitHub App 的 Releases 页都看得到。
+      - name: Publish rolling debug release
+        if: success() && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=debug
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "续播 · 最新调试包" \
+              --notes "每次 push 覆盖同一个包。带 .debug 后缀，可与正式版共存。" \
+              --prerelease
+          fi
+          gh release upload "$TAG" app/build/outputs/apk/debug/*.apk --clobber
+          echo "下载地址：https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/app-debug.apk"
 
       - name: Upload build reports on failure
         if: failure()

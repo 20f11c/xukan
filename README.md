@@ -127,9 +127,17 @@ gradle :app:assembleDebug
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-> JDK 必须是 21。默认的 JDK 25 会让 Kotlin 2.2.0 在 `JavaVersion.parse` 崩溃（`What went wrong: 25.0.3`）。
+> JDK 用 17–21 都可以；CI 用 17。JDK 25 会让 Kotlin 2.2.0 在 `JavaVersion.parse` 崩溃（`What went wrong: 25.0.3`）。
 
-当前版本 `1.4.1`（versionCode 16）。调试版包名带 `.debug`，可与正式版共存。
+当前版本 `2.0.0`（versionCode 17）。调试版包名带 `.debug`，可与正式版共存。
+
+### 云端构建与下载
+
+推送到 `main` / `redesign-v2` 会触发 `.github/workflows/android.yml`：装 SDK → `assembleDebug` → 校验签名 → 覆盖发布到一个固定地址。
+
+- 直链下载（免登录）：<https://github.com/20f11c/ShortDramaContPlay/releases/download/debug/app-debug.apk>
+- CI 用仓库 Secret 里的固定密钥库签名（`CI_KEYSTORE_BASE64` / `CI_KEYSTORE_PASSWORD` / `CI_KEY_ALIAS`），
+  所以新包能**直接覆盖安装**，不用先卸载。本地没有这些环境变量时自动退回默认 debug 签名。
 
 调试日志：
 
@@ -141,10 +149,10 @@ adb logcat -s SDA11y:V DramaDetector:V SDRuleEngine:V SDFloatingBall:V
 
 设置 → 调试 → 开发者日志，可开启 App 内日志记录：
 
-- 只写入本机内存，最多 800 条，App 进程退出后清空；logcat 仍始终输出。
+- 写入本机 SQLite（`dev_log.db`），最多保留最近 20000 条 / 7 天，重启不丢；logcat 仍始终输出。
 - 统一格式 `[分类] 中文描述`（如 `[a11y] 片尾待续播`）；同一判定只记一次，动作结果每次记录。
-- 支持一键复制、系统分享、清空；日志默认关闭，需手动开启。
-- 调试版也可直达：`adb shell am start -n com.shortdrama.assist.debug/com.shortdrama.assist.MainActivity --es screen devlog`。
+- 支持关键字搜索、级别筛选、一键复制、系统分享、清空（清空有确认）；日志默认关闭，需手动开启。
+- 调试版也可直达：`--es screen devlog`（日志）、`a11y`（诊断）、`subscribe`、`settings`。
 
 ## 免责声明
 

@@ -365,10 +365,11 @@ fun EmptyState(
 @Composable
 fun Notice(text: String, tone: Tone = Tone.Muted) {
     val p = LocalPalette.current
+    val tinted = tone == Tone.Danger || tone == Tone.Assert
     val bg = when (tone) {
         Tone.Danger -> p.dangerSoft
         Tone.Assert -> p.assertSoft
-        else -> p.sunken
+        else -> p.card
     }
     Row(
         modifier = Modifier
@@ -376,6 +377,7 @@ fun Notice(text: String, tone: Tone = Tone.Muted) {
             .padding(horizontal = AppSpace.l)
             .clip(AppShape.card)
             .background(bg)
+            .then(if (tinted) Modifier else Modifier.border(1.dp, p.hairline, AppShape.card))
             .padding(AppSpace.l),
         verticalAlignment = Alignment.Top,
     ) {

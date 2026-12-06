@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -163,7 +164,7 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpace.m),
                         horizontalArrangement = Arrangement.spacedBy(AppSpace.m),
                     ) {
-                        stats.forEach { item -> StatCell(item) }
+                        stats.forEach { item -> StatCell(item, Modifier.weight(1f)) }
                     }
                 }
                 if (statsFootnote.isNotEmpty()) {
@@ -181,9 +182,9 @@ fun HomeScreen(
 }
 
 @Composable
-private fun StatCell(item: StatItem) {
+private fun StatCell(item: StatItem, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    Column(modifier = Modifier.width(68.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         AppIconTile(item)
         Spacer(Modifier.height(6.dp))
         Text(text = "${item.count} 次", style = AppType.number, color = p.ink)
@@ -192,8 +193,9 @@ private fun StatCell(item: StatItem) {
             text = item.label,
             style = AppType.caption,
             color = p.inkMuted,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }

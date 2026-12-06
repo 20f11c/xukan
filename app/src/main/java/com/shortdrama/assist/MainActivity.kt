@@ -574,7 +574,7 @@ private fun buildSubtitle(enabledCount: Int, autoContinue: Boolean, adSkip: Bool
     return if (features.isEmpty()) {
         "$enabledCount 个规则源生效"
     } else {
-        "$enabledCount 个规则源生效 · $features 已开启"
+        "$enabledCount 个规则源生效 · ${features}已开启"
     }
 }
 

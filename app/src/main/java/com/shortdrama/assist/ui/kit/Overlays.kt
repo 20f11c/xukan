@@ -195,16 +195,6 @@ fun BottomNav(current: AppTab, onSelect: (AppTab) -> Unit) {
                             color = if (active) p.ink else p.inkMuted,
                         )
                     }
-                    if (active) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .width(20.dp)
-                                .height(2.dp)
-                                .clip(CircleShape)
-                                .background(p.amber),
-                        )
-                    }
                 }
             }
         }

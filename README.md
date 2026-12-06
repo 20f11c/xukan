@@ -129,7 +129,12 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 > JDK 用 17–21 都可以；CI 用 17。JDK 25 会让 Kotlin 2.2.0 在 `JavaVersion.parse` 崩溃（`What went wrong: 25.0.3`）。
 
-当前版本 `2.0.0`（versionCode 17）。调试版包名带 `.debug`，可与正式版共存。
+当前版本 `2.0.1`（versionCode 18）。调试版包名带 `.debug`，可与正式版共存。
+
+### 版本号规则
+
+每次对 App 的改动都 +0.0.1，`versionCode` 同时 +1（2.0.0 → 2.0.1 → 2.0.2…）。
+调试包的版本号会显示在 设置 → 版本，方便确认手机上装的是哪一次构建。
 
 ### 云端构建与下载
 

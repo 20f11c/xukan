@@ -4,7 +4,7 @@
 > 见 = 读屏，行 = 执行。当前内置规则用于短剧的「片尾自动续播 + 广告跳过」，引擎本身不绑定任何具体应用。
 
 [![Android CI](https://github.com/20f11c/jianxing/actions/workflows/android.yml/badge.svg)](https://github.com/20f11c/jianxing/actions/workflows/android.yml)
-[![Version](https://img.shields.io/badge/version-3.0.0-blue)](https://github.com/20f11c/jianxing/releases/tag/debug)
+[![Version](https://img.shields.io/badge/version-3.0.1-blue)](https://github.com/20f11c/jianxing/releases/tag/debug)
 [![Platform](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202025.06-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)

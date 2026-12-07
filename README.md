@@ -1,164 +1,178 @@
-# 短剧连续观看辅助工具
+# 续播
 
-通过 **无障碍服务（AccessibilityService）** 直接读取红果免费短剧的界面节点树，按 **外部规则包** 判定片尾提示与广告浮层，自动上滑续播、跳过广告。
+> 红果免费短剧的自动续播与广告跳过工具。纯本机无障碍自动化，不联网判定、不上传界面内容。
 
-> 早期版本认为无障碍「读不到广告」，结论是错的：广告 SDK 会把浮层标记为「对无障碍不重要」，
-> 必须在 `accessibility_service_config.xml` 里带上 `flagIncludeNotImportantViews`，
-> 否则节点树里根本看不到那些视图。
+[![Android CI](https://github.com/20f11c/ShortDramaContPlay/actions/workflows/android.yml/badge.svg)](https://github.com/20f11c/ShortDramaContPlay/actions/workflows/android.yml)
+[![Version](https://img.shields.io/badge/version-2.0.2-blue)](https://github.com/20f11c/ShortDramaContPlay/releases/tag/debug)
+[![Platform](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202025.06-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 
-检测策略、阈值与实现思路参考了 **[ad-auto](https://github.com/clarithromycine/ad-auto)**，移植说明见 [NOTICE.md](NOTICE.md)。
+---
 
-## 工作方式
+## 简介
 
-```text
-AccessibilityService（AutoPlayAccessibilityService）
-  ├─ TYPE_WINDOW_STATE_CHANGED / TYPE_WINDOW_CONTENT_CHANGED  事件驱动
-  ├─ 看门狗：每 3 秒主动扫一次（静止广告没有事件，只能轮询）
-  ├─ 遍历 service.windows（不只是 rootInActiveWindow）
-  │    └─ flagIncludeNotImportantViews 让广告浮层进入节点树
-  ├─ RuleEngine：用订阅到的规则包匹配（稀疏树 / 文本 / viewId / className …）
-  │    └─ 规则为空或未命中时回退内置 DramaRules
-  └─ dispatchGesture 执行上滑 / performAction 点击
-```
+短剧 App 每集结束时都要手动上滑，中间还夹着开屏、插屏和信息流广告。「续播」用 Android 的无障碍服务读取当前页面节点树，按一份**外部 JSON 规则包**判断「这是片尾」还是「这是广告」，然后自动上滑下一集或点掉广告。
 
-关键配置（`app/src/main/res/xml/accessibility_service_config.xml`）：
+规则是数据不是代码：App 按 URL 拉取规则包，校验后缓存；拉取失败沿用上次缓存，再失败回退到内置规则。动作和安全护栏始终在本机代码里，远程规则改不动它们。
 
-| 配置 | 作用 |
+> 一个踩过的坑：广告 SDK 会把浮层标记为「对无障碍不重要」，必须在 `accessibility_service_config.xml` 里带上 `flagIncludeNotImportantViews`，否则那些视图在节点树里**根本不存在**——早期版本据此错误地得出「无障碍读不到广告」的结论。
+
+## 功能
+
+- **自动续播**：识别片尾提示（待续播 / 下一集 / 精彩继续…）后上滑，正剧播放页不动。
+- **广告跳过**：开屏、插屏、信息流、试玩、穿山甲容器，只执行「上滑」或「点小按钮」两种安全动作。
+- **规则订阅**：官方源内置；也可添加第三方 `https://` JSON 地址，支持编辑、重试、移除。
+- **免打扰**：无悬浮球，前台服务保活；出问题在「设置 → 无障碍与运行状态」里看连接、节点数、页面文本。
+- **本机日志**：SQLite 存储，支持搜索、筛选、复制、分享，便于反馈问题。
+
+## 下载
+
+**直接下载（免登录，每次构建覆盖同一个地址）**
+
+<https://github.com/20f11c/ShortDramaContPlay/releases/download/debug/app-debug.apk>
+
+| 项目 | 值 |
 |---|---|
-| `flagIncludeNotImportantViews` | **必须**。没有它，广告 SDK 的浮层在节点树里完全不可见 |
-| `flagRetrieveInteractiveWindows` | 能拿到多窗口，覆盖悬浮广告窗口 |
-| `flagReportViewIds` | 用 viewId 识别穿山甲广告容器 |
-| `canPerformGestures="true"` | 执行上滑手势 |
-| `canTakeScreenshot="true"` | API 30+ 用于橙色按钮视觉兜底 |
+| 当前版本 | 2.0.2（versionCode 19） |
+| 包名 | `com.shortdrama.assist.debug` |
+| 大小 | 约 10 MB |
+| 系统 | Android 7.0+（截图视觉兜底需 Android 11+） |
+
+> 调试版包名带 `.debug`，**可以和正式版同时安装**；两侧在无障碍设置里会各有一条，别开错。
+> CI 使用固定密钥签名，新包可以直接覆盖旧包，不必卸载。
+
+## 使用
+
+1. 安装后打开 App，首页会提示「已暂停」。
+2. 点状态卡 → 或 设置 → 无障碍 → 「续播」，打开无障碍服务。
+3. 返回首页，状态卡变琥珀色「正在续播」即生效。
+4. 设置里打开「后台运行」（忽略电池优化）与通知，否则部分系统会冻结服务、收不到界面事件。
+
+首页只回答一个问题：**现在生效吗**。点状态卡可直接跳到无障碍设置。
 
 ## 规则订阅
 
-规则是**数据**，不是代码：App 按 URL 拉取 JSON 规则包，校验后缓存生效，失败沿用上次缓存并回退到内置兜底。
+规则包格式见 [docs/rules-schema.md](docs/rules-schema.md)，官方源在 [rules/com.phoenix.read.json](rules/com.phoenix.read.json)（8 条规则）。
 
-- 规则格式：[docs/rules-schema.md](docs/rules-schema.md)
-- 官方规则包：[rules/com.phoenix.read.json](rules/com.phoenix.read.json)（红果免费短剧，8 条规则）
-- 默认订阅源：`cdn.jsdelivr.net/gh/20f11c/ShortDramaContPlay@main/rules/com.phoenix.read.json`
-  （主 jsDelivr、备 GitHub raw；国内 raw 基本不可达）
-
-三方可以自己写规则包，只要符合 [docs/rules-schema.md](docs/rules-schema.md)，在 App「订阅 → 添加订阅」里填 URL 即可。**第三方源无需签名**。
-
-规则只描述「什么判决据、命中后做什么」，**动作与安全护栏永远在本机代码里**：
-
-| 序 | 识别到 | 动作 |
-|---|---|---|
-| 1 | 片尾提示（待续播 / 下一集 / 精彩继续 …），且不在列表页 | 上滑续播 |
-| 2 | 正剧保护（倍速 / 选集 / 第 X 集 …） | **不动** |
-| 3 | 直播广告渲染视图 `ttlive_player_render_view` | 上滑 |
-| 4 | TextureView 试玩广告（整页无文案） | 上滑 |
-| 5 | 穿山甲广告容器 ID（`ay0` / `i0t`） | 上滑 |
-| 6 | 右上角「广告」角标 | 上滑 |
-| 7 | 跳过 / 关闭（仅接受小面积按钮） | 点击 |
-| 8 | 稀疏树兜底 | 上滑（需 800ms 持久性确认） |
-
-### 引擎护栏（规则改不动）
-
-- **包名闸门**：只在前台是已订阅的包名时才判定。
-- **超大点击目标一律不点**：面积 ≥ 屏幕 60% 的可点击节点通常是整页广告创意容器，点下去会进落地页或直播间。
-- **正剧保护优先**：页面出现播放控件或集数文案时，一个广告动作都不执行。
-- **倒计时期间不划**：`3s` 之类的倒计时窗口内等待。
-- **横屏只点按钮不滑动**：横屏读不到文字，宁可不动。
-- **单订阅限流**：≤1 次 / 1.5 秒、≤30 次 / 分钟，超限自动暂停并记日志。
-- **未知页面不动**。
-
-## 已验证的结论（真机：一加 PJX110 / Android 16）
-
-| 项 | 结果 |
+| 项 | 说明 |
 |---|---|
-| 片尾识别 + 自动续播 | ✅ 「第145集 → 第146集」自动推进 |
-| 规则引擎命中 | ✅ `规则命中: end-card-continue → swipeUp (片尾待续播)` |
-| 插屏广告倒计时 | ✅ 读到「8秒后可继续上滑观看短剧」后按倒计时推迟，结束后一次性上滑 |
-| 无障碍能否读到广告节点 | ✅ 前提是带 `flagIncludeNotImportantViews` |
-| 静止广告不触发事件 | ✅ 靠 3 秒看门狗轮询兜住 |
-| 首页信息流不误判 | ✅ 连续上滑 6 屏零动作 |
-| 横屏全屏播放器不误判 | ✅ 横屏只允许点「跳过/关闭」 |
-| 规则订阅拉取 | ✅ jsDelivr 拉到 8 条规则并生效 |
-| 后台保活 | 前台服务 + ColorOS/MIUI 需允许「后台运行」，否则约 10–20 秒收不到事件 |
-| 颜色纯度不能作判据 | 同一橙色按钮 `adb screencap` 纯度 0.998，App 内 `takeScreenshot` 仅 0.68（Display P3 vs sRGB），只能用几何判据 |
+| 主源 | `cdn.jsdelivr.net/gh/20f11c/ShortDramaContPlay@main/rules/com.phoenix.read.json` |
+| 备源 | GitHub raw（国内多数网络不可达，仅作兜底） |
+| 第三方源 | 任意 `https://` 开头的 JSON，无需签名 |
+| 失败处理 | 沿用上次缓存 → 回退内置规则，界面显示失败原因并可就地重试 |
 
-### 已移除的规则（真机误判来源）
+订阅页每行只显示「名字 + 状态」（生效中 / 已停用 / 更新失败），版本、包名、签名收在详情页的「高级信息」里。
 
-早期从参考实现里带来的两条「金币/商城」动作，对续播工具是纯噪音并且会真的点错地方，已删除：
+## 安全护栏
 
-- **商城卡片点击**：首页底部导航本来就有一个「商城」文字，规则把标签当广告卡片点了，App 自己跳进商城页。
-- **立即领取点击**：那是签到/金币提现漏斗，不是跳过广告。
+这些在引擎代码里，规则包改不动：
 
-跳过广告现在只保留三种安全动作：上滑（广告页）、点「跳过/关闭/知道了」（小按钮）、横屏只点按钮不滑动。
+| 护栏 | 行为 |
+|---|---|
+| 包名闸门 | 只在前台是已订阅包名时判定 |
+| 超大点击目标不点 | 面积 ≥ 屏幕 60% 的可点节点通常是整页广告容器，点了会进落地页 |
+| 正剧保护优先 | 页面出现播放控件或集数文案时，广告动作一律不执行 |
+| 倒计时等待 | `3s` 之类的倒计时窗口内不动作 |
+| 横屏只点不划 | 横屏读不到文字，宁可不动 |
+| 限流 | 单订阅 ≤1 次 / 1.5 秒、≤30 次 / 分钟，超限暂停并记日志 |
+| 未知页面不动 | 没有命中规则就不执行任何手势 |
 
-### 调试注意：`uiautomator dump` 会踢掉无障碍服务
-
-`adb shell uiautomator dump` 走的是 UiAutomation，它会抢占无障碍连接，导致我们的服务被销毁再重连
-（logcat 里能看到 `uiautomator Launcher` 启动的同一时刻出现 `无障碍服务已断开`）。所以：
-
-- 不要用 uiautomator 观察本 App 自己的连接状态，会得到「未连接」的假象；
-- 同理 `adb shell am force-stop <包名>` 会**把无障碍服务从系统设置里摘掉**，必须重新写入 `enabled_accessibility_services` 才能恢复；
-- 调试状态请看 logcat（`SDA11y` / `DramaDetector` / `SDRuleEngine`），不要看 dump。
-
-## 使用前提
-
-- Android 7.0+（`minSdk 24`）；截图视觉兜底需 Android 11+。
-- 在系统设置 → 无障碍 → 「续播」中开启服务。
-- 建议把 App 设为「不优化电池 / 允许后台运行」，否则服务会被冻结。
-- 当前内置规则只覆盖红果免费短剧 `com.phoenix.read`；其它 App 需要对应的规则包。
-
-## 目录结构
+## 工作原理
 
 ```text
-app/             Android 客户端（Kotlin，AGP 8.13 / compileSdk 36）
-rules/           官方规则包
-docs/rules-schema.md   规则包标准
+AccessibilityService
+  ├─ TYPE_WINDOW_STATE_CHANGED / CONTENT_CHANGED   事件驱动
+  ├─ 看门狗每 3 秒扫一次（静止广告不产生事件）
+  ├─ 遍历 service.windows + flagIncludeNotImportantViews
+  ├─ RuleEngine：规则包匹配（文本 / viewId / className / 稀疏树…）
+  │    └─ 未命中 → 内置 DramaRules 兜底
+  └─ dispatchGesture 上滑 / performAction 点击
 ```
 
-关键实现：
+## 项目结构
 
-- `app/src/main/java/com/shortdrama/assist/accessibility/`：`AutoPlayAccessibilityService`（服务入口）、`DramaDetector`（检测引擎 + 看门狗 + 手势）、`DramaRules`（内置规则回退）、`FloatingBallService`（前台保活）、`A11yState`（状态共享）。
-- `app/src/main/java/com/shortdrama/assist/rules/`：`RuleStore`（拉取 / 校验 / 缓存 / 内置兜底）、`RuleEngine`（规则匹配 + 护栏 + 限流）、`SubscriptionStore`（订阅持久化）、`StatsStore`（续播计数）。
-- `app/src/main/java/com/shortdrama/assist/ui/`：三 tab 界面（首页 / 订阅 / 设置），iOS 风格组件在 `ui/components/Ios.kt`。
+```text
+app/                     Android 客户端（Kotlin + Compose）
+  accessibility/         无障碍服务、检测引擎、看门狗、内置规则
+  rules/                 规则拉取/校验/缓存、匹配引擎、订阅持久化、统计
+  ui/                    首页 / 订阅 / 设置 / 诊断 / 日志
+  ui/theme/              设计令牌（颜色、字阶、形状、间距）
+  ui/kit/                通用组件（Screen/Card/ListRow/Switch/Sheet…）
+rules/                   官方规则包
+docs/rules-schema.md     规则包标准
+docs/assets/             README 用图
+```
 
-## 构建与安装
+## 从源码构建
 
-```powershell
-$env:JAVA_HOME='C:\Program Files\Android\openjdk\jdk-21.0.8'
+```bash
+# 需要 JDK 17–21、Android SDK 36
 gradle :app:assembleDebug
-adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-> JDK 用 17–21 都可以；CI 用 17。JDK 25 会让 Kotlin 2.2.0 在 `JavaVersion.parse` 崩溃（`What went wrong: 25.0.3`）。
+> JDK 25 会让 Kotlin 2.2.0 在 `JavaVersion.parse` 崩溃（`What went wrong: 25.0.3`）。
+> CI 用 JDK 17 + Gradle 8.14.3，推送到 `main` / `redesign-v2` 自动构建并发布到 `debug` release。
 
-当前版本 `2.0.2`（versionCode 19）。调试版包名带 `.debug`，可与正式版共存。
-
-### 版本号规则
-
-每次对 App 的改动都 +0.0.1，`versionCode` 同时 +1（2.0.0 → 2.0.1 → 2.0.2…）。
-调试包的版本号会显示在 设置 → 版本，方便确认手机上装的是哪一次构建。
-
-### 云端构建与下载
-
-推送到 `main` / `redesign-v2` 会触发 `.github/workflows/android.yml`：装 SDK → `assembleDebug` → 校验签名 → 覆盖发布到一个固定地址。
-
-- 直链下载（免登录）：<https://github.com/20f11c/ShortDramaContPlay/releases/download/debug/app-debug.apk>
-- CI 用仓库 Secret 里的固定密钥库签名（`CI_KEYSTORE_BASE64` / `CI_KEYSTORE_PASSWORD` / `CI_KEY_ALIAS`），
-  所以新包能**直接覆盖安装**，不用先卸载。本地没有这些环境变量时自动退回默认 debug 签名。
-
-调试日志：
+## 开发与调试
 
 ```bash
 adb logcat -s SDA11y:V DramaDetector:V SDRuleEngine:V SDFloatingBall:V
 ```
 
-## 开发者模式
+- **版本号规则**：每次改动 `+0.0.1`，`versionCode` 同时 `+1`；版本显示在 设置 → 版本。
+- **深链直达**（调试版）：`--es screen devlog|a11y|subscribe|settings`。
+- **不要用 `uiautomator dump` 观察本 App**：它走 UiAutomation，会抢占并踢掉无障碍连接，看到的是假「未连接」。
+  `adb shell am force-stop <包名>` 也会把无障碍服务从系统设置里摘掉，需重新开启。
 
-设置 → 调试 → 开发者日志，可开启 App 内日志记录：
+## 已知限制
 
-- 写入本机 SQLite（`dev_log.db`），最多保留最近 20000 条 / 7 天，重启不丢；logcat 仍始终输出。
-- 统一格式 `[分类] 中文描述`（如 `[a11y] 片尾待续播`）；同一判定只记一次，动作结果每次记录。
-- 支持关键字搜索、级别筛选、一键复制、系统分享、清空（清空有确认）；日志默认关闭，需手动开启。
-- 调试版也可直达：`--es screen devlog`（日志）、`a11y`（诊断）、`subscribe`、`settings`。
+- 目前官方规则只覆盖红果免费短剧（`com.phoenix.read`），其它 App 需要对应规则包。
+- 部分系统（ColorOS / MIUI 等）会冻结后台服务，需允许「后台运行」，否则约 10–20 秒收不到事件。
+- 颜色纯度不能作判据：同一橙色按钮 `adb screencap` 纯度 0.998，App 内 `takeScreenshot` 仅 0.68（Display P3 vs sRGB），只能用几何判据。
+- 只有本机判定，不访问任何服务端接口。
+
+## 常见问题
+
+**为什么一定要开无障碍？**
+要在别的 App 里读界面、执行手势，Android 上只有无障碍服务能做到，普通 App 无法读取其它应用界面。
+
+**会不会误点到广告？**
+不会。引擎只执行「上滑」或「点小按钮」两种动作，且先用包名、正剧保护、面积、倒计时等多重护栏过滤；未命中规则时不动。
+
+**装完为什么没反应？**
+先看首页状态卡与 设置 → 无障碍与运行状态：服务未连接、后台被冻结、目标 App 未安装，都会在那里显示。
+
+**会自动更新规则吗？**
+会。启动和手动检查时拉取；失败沿用缓存，可在订阅详情里「立即检查更新」或就地「重试」。
+
+**会上传我的数据吗？**
+不会。判定全在本机，只从你配置的 URL 拉取规则 JSON；日志只存在本机。
+
+## 贡献
+
+欢迎 Issue 与 PR：
+
+- 反馈误判：请附 设置 → 运行日志 里对应时间段的日志（复制时注意脱敏）。
+- 新增规则：改 `rules/*.json` 并附上真机验证说明。
+- 改代码：保持 `gradle assembleDebug` 可编译，改动请顺带 +0.0.1。
+
+## 致谢
+
+检测策略与阈值参考了 [ad-auto](https://github.com/clarithromycine/ad-auto)，移植与差异见 [NOTICE.md](NOTICE.md)。
 
 ## 免责声明
 
-本工具仅供个人自用，仅在本机进行 UI 自动化，不访问第三方 App 的服务端接口。自动化操作可能违反第三方用户协议；请勿用于售卖、代充或商业分发。
+本工具仅供个人自用，仅在本机做 UI 自动化，不访问第三方 App 的服务端接口。
+自动化操作可能违反第三方用户协议；请勿用于售卖、代充或商业分发。使用本工具产生的一切后果由使用者自行承担。
+
+## 赞赏
+
+如果这个工具帮你省了点时间，可以请作者喝杯咖啡。**完全自愿，不影响任何功能。**
+
+<img src="docs/assets/wechat-reward.png" alt="微信赞赏码" width="260">
+
+## 许可
+
+本仓库暂未附带开源许可证（默认保留所有权利）。如需在其它项目中使用代码，请先联系作者。

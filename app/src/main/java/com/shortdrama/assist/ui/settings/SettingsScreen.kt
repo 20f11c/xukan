@@ -38,6 +38,10 @@ fun SettingsScreen(
     onOpenLog: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     versionName: String,
+    developer: String,
+    repository: String,
+    onOpenDeveloper: () -> Unit,
+    onOpenRepository: () -> Unit,
     onResetDefaults: () -> Unit,
     bottomInset: Dp,
 ) {
@@ -75,6 +79,18 @@ fun SettingsScreen(
                 title = "适用应用",
                 subtitle = "红果免费短剧 · com.phoenix.read",
                 showChevron = false,
+            )
+            Divider()
+            ListRow(
+                title = "开发者",
+                value = developer,
+                onClick = onOpenDeveloper,
+            )
+            Divider()
+            ListRow(
+                title = "项目地址",
+                subtitle = "github.com/20f11c/ShortDramaContPlay",
+                onClick = onOpenRepository,
             )
             Divider()
             ListRow(

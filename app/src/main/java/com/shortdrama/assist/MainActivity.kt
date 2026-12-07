@@ -376,6 +376,12 @@ private fun RootApp(initialExtra: String?) {
                 onOpenLog = { push(ROUTE_LOG) },
                 onOpenDiagnostics = { push(ROUTE_DIAG) },
                 versionName = BuildConfig.VERSION_NAME,
+                developer = "@20f11c",
+                repository = "https://github.com/20f11c/ShortDramaContPlay",
+                onOpenDeveloper = { openUrl(ctx, "https://github.com/20f11c") },
+                onOpenRepository = {
+                    openUrl(ctx, "https://github.com/20f11c/ShortDramaContPlay")
+                },
                 onResetDefaults = {
                     AppSettings.setAutoContinueEnabled(ctx, true)
                     AppSettings.setAdSkipEnabled(ctx, true)
@@ -619,6 +625,12 @@ private fun openNotificationSettings(ctx: Context) = runCatching {
         )
     }
 }
+
+private fun openUrl(ctx: Context, url: String) = runCatching {
+    ctx.startActivity(
+        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+}.onFailure { toast(ctx, "打不开浏览器，请手动访问：$url") }
 
 private fun copyToClipboard(ctx: Context, text: String) {
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager

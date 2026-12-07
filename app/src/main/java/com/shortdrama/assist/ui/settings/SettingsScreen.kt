@@ -38,6 +38,7 @@ fun SettingsScreen(
     onOpenLog: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     versionName: String,
+    adaptedApps: List<String>,
     developer: String,
     repository: String,
     onOpenDeveloper: () -> Unit,
@@ -76,8 +77,13 @@ fun SettingsScreen(
             ListRow(title = "版本", value = versionName, showChevron = false)
             Divider()
             ListRow(
-                title = "适用应用",
-                subtitle = "红果免费短剧 · com.phoenix.read",
+                title = "已适配应用",
+                subtitle = if (adaptedApps.isEmpty()) {
+                    "由规则包决定，可在订阅页添加更多"
+                } else {
+                    adaptedApps.joinToString("、")
+                },
+                value = if (adaptedApps.isEmpty()) null else "${adaptedApps.size} 个",
                 showChevron = false,
             )
             Divider()

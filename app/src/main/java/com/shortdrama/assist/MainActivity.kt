@@ -82,8 +82,8 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val EXTRA_SCREEN = "screen"
-private const val TARGET_PKG = "com.phoenix.read"
-private const val TARGET_NAME = "红果免费短剧"
+/** 规则尚未加载时的兜底检查包名。真正适配哪些应用由规则包里的 packageName 决定。 */
+private const val FALLBACK_TARGET_PKG = "com.phoenix.read"
 
 private const val ROUTE_HOME = "home"
 private const val ROUTE_SOURCES = "sources"
@@ -145,10 +145,23 @@ private fun RootApp(initialExtra: String?) {
     val notificationsOk = remember(tick) {
         NotificationManagerCompat.from(ctx).areNotificationsEnabled()
     }
-    val targetInstalled = remember(tick) { isInstalled(ctx, TARGET_PKG) }
-
     var subscriptions by remember { mutableStateOf<List<RuleSubscription>>(emptyList()) }
     var packages by remember { mutableStateOf<Map<String, RulePackage?>>(emptyMap()) }
+
+    // 适配哪些应用由规则包决定：规则里声明了哪些 packageName，就检查哪些
+    val adaptedPackages = remember(packages) {
+        packages.values.filterNotNull()
+            .map { it.packageName }
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+    val adaptedLabels = remember(tick, adaptedPackages) {
+        adaptedPackages.map { AppIcons.label(ctx, it, it) }
+    }
+    val targetInstalled = remember(tick, adaptedPackages) {
+        adaptedPackages.ifEmpty { listOf(FALLBACK_TARGET_PKG) }.any { isInstalled(ctx, it) }
+    }
+
     var checkingAll by remember { mutableStateOf(false) }
     var checkingOne by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
@@ -264,7 +277,7 @@ private fun RootApp(initialExtra: String?) {
                     else -> "已暂停"
                 },
                 subtitle = when {
-                    !targetInstalled -> "没有找到$TARGET_NAME，装上后回来"
+                    !targetInstalled -> "没有找到目标应用，装上后回来"
                     running -> buildSubtitle(enabledCount, a11yConnected)
                     !a11yEnabledInSettings -> "无障碍服务未开启，规则一条都不会执行"
                     else -> "自动续播和广告跳过都关着，所以什么都没做"
@@ -376,6 +389,7 @@ private fun RootApp(initialExtra: String?) {
                 onOpenLog = { push(ROUTE_LOG) },
                 onOpenDiagnostics = { push(ROUTE_DIAG) },
                 versionName = BuildConfig.VERSION_NAME,
+                adaptedApps = adaptedLabels,
                 developer = "@20f11c",
                 repository = "https://github.com/20f11c/ShortDramaContPlay",
                 onOpenDeveloper = { openUrl(ctx, "https://github.com/20f11c") },

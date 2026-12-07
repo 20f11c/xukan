@@ -1,9 +1,10 @@
 # 续播
 
-> 红果免费短剧的自动续播与广告跳过工具。纯本机无障碍自动化，不联网判定、不上传界面内容。
+> 规则驱动的 Android 无障碍自动化工具，本机判定、不上传界面内容。
+> 当前内置规则用于短剧的「片尾自动续播 + 广告跳过」，引擎本身不绑定任何具体应用。
 
 [![Android CI](https://github.com/20f11c/ShortDramaContPlay/actions/workflows/android.yml/badge.svg)](https://github.com/20f11c/ShortDramaContPlay/actions/workflows/android.yml)
-[![Version](https://img.shields.io/badge/version-2.0.2-blue)](https://github.com/20f11c/ShortDramaContPlay/releases/tag/debug)
+[![Version](https://img.shields.io/badge/version-2.0.3-blue)](https://github.com/20f11c/ShortDramaContPlay/releases/tag/debug)
 [![Platform](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202025.06-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
@@ -12,16 +13,19 @@
 
 ## 简介
 
-短剧 App 每集结束时都要手动上滑，中间还夹着开屏、插屏和信息流广告。「续播」用 Android 的无障碍服务读取当前页面节点树，按一份**外部 JSON 规则包**判断「这是片尾」还是「这是广告」，然后自动上滑下一集或点掉广告。
+Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无障碍服务是唯一能拿到界面节点树、也能派发手势的正规通道，「续播」就是把这条路做成通用引擎：
 
-规则是数据不是代码：App 按 URL 拉取规则包，校验后缓存；拉取失败沿用上次缓存，再失败回退到内置规则。动作和安全护栏始终在本机代码里，远程规则改不动它们。
+- **引擎不绑定应用**：一次判定 = 读到的节点树 + 一份规则包。规则里写清「看到什么文案 / 控件就做什么动作」。
+- **规则是数据不是代码**：App 按 URL 拉取 JSON，校验后缓存；失败沿用上次缓存，再失败回退内置规则。动作与安全护栏永远在本机代码里，远程规则改不动。
+- **当前内置规则**解决短剧场景：片尾自动上滑下一集、跳过开屏/插屏/信息流广告。要适配别的应用，写一份新规则包即可，不用改 App。
 
 > 一个踩过的坑：广告 SDK 会把浮层标记为「对无障碍不重要」，必须在 `accessibility_service_config.xml` 里带上 `flagIncludeNotImportantViews`，否则那些视图在节点树里**根本不存在**——早期版本据此错误地得出「无障碍读不到广告」的结论。
 
 ## 功能
 
-- **自动续播**：识别片尾提示（待续播 / 下一集 / 精彩继续…）后上滑，正剧播放页不动。
-- **广告跳过**：开屏、插屏、信息流、试玩、穿山甲容器，只执行「上滑」或「点小按钮」两种安全动作。
+- **规则引擎**：文本 / viewId / className / 正则 / 稀疏树等多种判据，命中后执行上滑、点击、返回、等待。
+- **多应用适配**：适配哪些应用由规则包里的 `packageName` 决定；一个 App 可同时挂多份规则。
+- **内置短剧规则**：片尾自动续播、开屏/插屏/信息流广告跳过，只执行「上滑」或「点小按钮」两种安全动作。
 - **规则订阅**：官方源内置；也可添加第三方 `https://` JSON 地址，支持编辑、重试、移除。
 - **免打扰**：无悬浮球，前台服务保活；出问题在「设置 → 无障碍与运行状态」里看连接、节点数、页面文本。
 - **本机日志**：SQLite 存储，支持搜索、筛选、复制、分享，便于反馈问题。
@@ -34,7 +38,7 @@
 
 | 项目 | 值 |
 |---|---|
-| 当前版本 | 2.0.2（versionCode 19） |
+| 当前版本 | 2.0.3（versionCode 20） |
 | 包名 | `com.shortdrama.assist.debug` |
 | 大小 | 约 10 MB |
 | 系统 | Android 7.0+（截图视觉兜底需 Android 11+） |
@@ -128,12 +132,15 @@ adb logcat -s SDA11y:V DramaDetector:V SDRuleEngine:V SDFloatingBall:V
 
 ## 已知限制
 
-- 目前官方规则只覆盖红果免费短剧（`com.phoenix.read`），其它 App 需要对应规则包。
+- 引擎不绑定应用，但**官方规则目前只覆盖红果免费短剧**（`com.phoenix.read`）；其它应用需要自己或第三方提供规则包。
 - 部分系统（ColorOS / MIUI 等）会冻结后台服务，需允许「后台运行」，否则约 10–20 秒收不到事件。
 - 颜色纯度不能作判据：同一橙色按钮 `adb screencap` 纯度 0.998，App 内 `takeScreenshot` 仅 0.68（Display P3 vs sRGB），只能用几何判据。
 - 只有本机判定，不访问任何服务端接口。
 
 ## 常见问题
+
+**只能用于短剧 App 吗？**
+不是。引擎只认「节点树 + 规则」：只要无障碍能读到界面，就能写规则接入——视频、阅读、签到、任何「看到某段文字就做某个动作」的重复操作都可以。短剧续播只是内置的第一套规则。
 
 **为什么一定要开无障碍？**
 要在别的 App 里读界面、执行手势，Android 上只有无障碍服务能做到，普通 App 无法读取其它应用界面。

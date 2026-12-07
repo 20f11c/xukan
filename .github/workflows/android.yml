@@ -80,7 +80,7 @@ jobs:
       # 产出一个固定地址的调试包：Releases 里 `debug` 这个 tag 每次 push 覆盖。
       # 这样不用登录也能下载，手机浏览器和 GitHub App 的 Releases 页都看得到。
       - name: Publish rolling debug release
-        if: success() && github.event_name == 'push'
+        if: success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

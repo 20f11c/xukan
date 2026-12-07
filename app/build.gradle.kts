@@ -25,17 +25,29 @@ android {
         applicationId = "com.xukan.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 1
+        versionName = "1.0.0"
     }
 
     signingConfigs {
-        if (keystoreProps.getProperty("storeFile") != null) {
-            create("release") {
+        /**
+         * 正式签名：
+         * - 本地：keystore.properties（不入库，自行备份）
+         * - CI：RELEASE_KEYSTORE_PATH 由工作流从仓库 Secret 解出后注入
+         */
+        val releaseKeystore = System.getenv("RELEASE_KEYSTORE_PATH")
+        when {
+            keystoreProps.getProperty("storeFile") != null -> create("release") {
                 storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+            releaseKeystore != null && file(releaseKeystore).exists() -> create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
             }
         }
         /**

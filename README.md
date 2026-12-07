@@ -4,7 +4,7 @@
 > 跳过广告，继续观看。当前内置规则用于短剧的「片尾自动续播 + 广告跳过」，引擎本身不绑定任何具体应用。
 
 [![Android CI](https://github.com/20f11c/xukan/actions/workflows/android.yml/badge.svg)](https://github.com/20f11c/xukan/actions/workflows/android.yml)
-[![Version](https://img.shields.io/badge/version-1.0.1-blue)](https://github.com/20f11c/xukan/releases/tag/debug)
+[![Version](https://img.shields.io/badge/version-1.0.0-blue)](https://github.com/20f11c/xukan/releases/tag/debug)
 [![Platform](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202025.06-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
@@ -36,6 +36,20 @@ Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无�
 - **规则订阅**：官方源内置；也可添加第三方 `https://` JSON 地址，支持编辑、重试、移除。
 - **免打扰**：无悬浮球，前台服务保活；出问题在「设置 → 无障碍与运行状态」里看连接、节点数、页面文本。
 - **本机日志**：SQLite 存储，支持搜索、筛选、复制、分享，便于反馈问题。
+
+## 下载
+
+**正式版 1.0.0**（main 分支发布，免登录）
+
+<https://github.com/20f11c/xukan/releases/download/v1.0.0/app-release.apk>
+
+| 项目 | 值 |
+|---|---|
+| 版本 | 1.0.0（versionCode 1） |
+| 包名 | `com.xukan.app` |
+| 系统 | Android 7.0+（截图视觉兜底需 Android 11+） |
+
+> 调试版（dev 分支）包名带 `.debug`，可与正式版同时安装。
 
 ## 使用
 

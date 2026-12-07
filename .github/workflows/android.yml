@@ -58,6 +58,23 @@ jobs:
           CI_KEYSTORE_PW: ${{ secrets.CI_KEYSTORE_PASSWORD }}
           CI_KEY_ALIAS: ${{ secrets.CI_KEY_ALIAS }}
 
+      # 正式签名密钥：只有 main 分支发布正式版时才需要，单独从 Secret 解出。
+      - name: Decode release keystore
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_B64" ]; then
+            echo "没有 RELEASE_KEYSTORE_BASE64，正式版将未签名"
+            exit 0
+          fi
+          echo "$RELEASE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "RELEASE_KEYSTORE_PASSWORD=$RELEASE_KEYSTORE_PW" >> "$GITHUB_ENV"
+          echo "RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS" >> "$GITHUB_ENV"
+        env:
+          RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PW: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -65,6 +82,11 @@ jobs:
 
       - name: Compile debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
+
+      # main 分支额外编译正式版（release 包，R8 混淆 + 资源压缩）
+      - name: Compile release APK
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Verify signing certificate
         run: |
@@ -97,6 +119,26 @@ jobs:
           fi
           gh release upload "$TAG" app/build/outputs/apk/debug/*.apk --clobber
           echo "下载地址：https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/app-debug.apk"
+
+      # main 分支发布正式版：tag v1.0.0，正式 release（非 prerelease）
+      - name: Publish signed release
+        if: success() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          BT=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK" | head -6
+          TAG=v1.0.0
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --title "续看 1.0.0" \
+              --notes "首个正式版。包名 com.xukan.app，与调试版可共存。" \
+              --generate-notes
+          fi
+          echo "正式版下载：https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/app-release.apk"
 
       - name: Upload build reports on failure
         if: failure()

@@ -83,7 +83,7 @@ fun Toggle(checked: Boolean, enabled: Boolean = true) {
     }
 }
 
-/** 主按钮：琥珀底 + 墨色字（8.7:1）。深色下琥珀更亮，字仍是同一块墨。 */
+/** 主按钮：强调色底 + 高对比文字，按钮前后景都按实测对比度选。 */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -93,15 +93,19 @@ fun PrimaryButton(
     danger: Boolean = false,
 ) {
     val p = LocalPalette.current
+    // 按钮前景色按实测对比度取：白字压浅蓝只有 4.02:1，所以浅色主按钮底加深到 #0062CC（5.80:1）；
+    // 深色亮红底压白字只有 3.41:1，改用墨色字（5.45:1）。
     val bg = when {
         !enabled -> p.sunken
         danger -> p.danger
-        else -> p.tint
+        p.isDark -> p.tint
+        else -> Color(0xFF0062CC)
     }
     val ink = when {
         !enabled -> p.inkMuted
+        danger && p.isDark -> Color(0xFF1A1200)
         danger -> Color.White
-        else -> p.onTint
+        else -> Color.White
     }
     Box(
         modifier = modifier
@@ -193,7 +197,7 @@ fun SegmentedControl(
     }
 }
 
-/** 状态胶囊。文字永远是墨色，颜色只做底与点。 */
+/** 状态胶囊。文字用主文字色，颜色只做底与点。 */
 @Composable
 fun Pill(text: String, tone: Tone = Tone.Ink) {
     val p = LocalPalette.current

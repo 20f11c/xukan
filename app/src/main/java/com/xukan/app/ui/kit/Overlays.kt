@@ -144,9 +144,9 @@ enum class AppTab(val label: String) {
 }
 
 private fun AppTab.icon(): ImageVector = when (this) {
-    AppTab.Home -> Icons.Filled.Home
-    AppTab.Sources -> Icons.Filled.List
-    AppTab.Settings -> Icons.Filled.Settings
+    AppTab.Home -> Icons.Outlined.Home
+    AppTab.Sources -> Icons.Outlined.List
+    AppTab.Settings -> Icons.Outlined.Settings
 }
 
 @Composable
@@ -182,7 +182,7 @@ fun BottomNav(current: AppTab, onSelect: (AppTab) -> Unit) {
                             imageVector = tab.icon(),
                             contentDescription = null,
                             tint = if (active) p.ink else p.inkMuted,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(

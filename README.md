@@ -4,7 +4,7 @@
 > 跳过广告，继续观看。当前内置规则用于短剧的「片尾自动续播 + 广告跳过」，引擎本身不绑定任何具体应用。
 
 [![Android CI](https://github.com/20f11c/xukan/actions/workflows/android.yml/badge.svg)](https://github.com/20f11c/xukan/actions/workflows/android.yml)
-[![Version](https://img.shields.io/badge/version-1.0.0-blue)](https://github.com/20f11c/xukan/releases/tag/debug)
+[![Version](https://img.shields.io/badge/version-1.0.1-blue)](https://github.com/20f11c/xukan/releases/tag/debug)
 [![Platform](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202025.06-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
@@ -171,7 +171,7 @@ adb logcat -s SDA11y:V DramaDetector:V SDRuleEngine:V SDFloatingBall:V
 
 如果这个工具帮你省了点时间，可以请作者喝杯咖啡。**完全自愿，不影响任何功能。**
 
-<img src="docs/assets/wechat-reward.png" alt="微信赞赏码" width="260">
+<img src="https://github.com/20f11c/xukan/raw/refs/heads/main/docs/assets/wechat-reward.png" alt="微信赞赏码" width="260">
 
 ## 许可
 

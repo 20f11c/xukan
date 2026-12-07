@@ -59,7 +59,7 @@ fun DiagnosticsScreen(
             ListRow(
                 title = "连接",
                 value = if (state.connected) "已连接" else "未连接",
-                valueTone = if (state.connected) Tone.Assert else Tone.Danger,
+                valueTone = if (state.connected) Tone.Success else Tone.Danger,
                 showChevron = false,
             )
             Divider()
@@ -85,7 +85,7 @@ fun DiagnosticsScreen(
                 ListRow(
                     title = "最近动作",
                     value = state.lastAction,
-                    valueTone = Tone.Assert,
+                    valueTone = Tone.Success,
                     showChevron = false,
                 )
             }
@@ -106,7 +106,7 @@ fun DiagnosticsScreen(
                     else -> "去开启"
                 },
                 valueTone = when {
-                    state.connected -> Tone.Assert
+                    state.connected -> Tone.Success
                     state.enabledInSettings -> Tone.Soft
                     else -> Tone.Danger
                 },
@@ -121,7 +121,7 @@ fun DiagnosticsScreen(
                     "部分机型会冻结后台，收不到界面变化"
                 },
                 value = if (state.batteryOk) "已允许" else "去设置",
-                valueTone = if (state.batteryOk) Tone.Assert else Tone.Danger,
+                valueTone = if (state.batteryOk) Tone.Success else Tone.Danger,
                 onClick = onOpenBattery,
             )
             Divider()
@@ -129,7 +129,7 @@ fun DiagnosticsScreen(
                 title = "通知",
                 subtitle = "前台服务保活提示需要它",
                 value = if (state.notificationsOk) "已开启" else "去开启",
-                valueTone = if (state.notificationsOk) Tone.Assert else Tone.Danger,
+                valueTone = if (state.notificationsOk) Tone.Success else Tone.Danger,
                 onClick = onOpenNotifications,
             )
         }

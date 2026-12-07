@@ -65,7 +65,7 @@ fun Toggle(checked: Boolean, enabled: Boolean = true) {
             .background(
                 when {
                     !enabled -> p.sunken
-                    checked -> p.amber
+                    checked -> p.tint
                     else -> p.track
                 },
             )
@@ -96,12 +96,12 @@ fun PrimaryButton(
     val bg = when {
         !enabled -> p.sunken
         danger -> p.danger
-        else -> p.amber
+        else -> p.tint
     }
     val ink = when {
         !enabled -> p.inkMuted
-        danger -> if (p.isDark) p.onAmber else Color.White
-        else -> p.onAmber
+        danger -> Color.White
+        else -> p.onTint
     }
     Box(
         modifier = modifier
@@ -199,8 +199,8 @@ fun Pill(text: String, tone: Tone = Tone.Ink) {
     val p = LocalPalette.current
     val bg = when (tone) {
         Tone.Danger -> p.dangerSoft
-        Tone.Assert -> p.assertSoft
-        else -> p.amberSoft
+        Tone.Success -> p.successSoft
+        else -> p.tintSoft
     }
     Row(
         modifier = Modifier
@@ -209,7 +209,7 @@ fun Pill(text: String, tone: Tone = Tone.Ink) {
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Dot(color = if (tone == Tone.Ink) p.amber else tone.color(p), size = 7.dp)
+        Dot(color = if (tone == Tone.Ink) p.tint else tone.color(p), size = 7.dp)
         Spacer(Modifier.width(6.dp))
         Text(text = text, style = AppType.caption.copy(fontWeight = FontWeight.SemiBold), color = p.ink)
     }
@@ -298,7 +298,7 @@ fun Field(
             onValueChange = onValueChange,
             singleLine = true,
             textStyle = AppType.body.copy(color = p.ink),
-            cursorBrush = SolidColor(p.amber),
+            cursorBrush = SolidColor(p.tint),
             keyboardOptions = KeyboardOptions(
                 imeAction = imeAction,
                 keyboardType = KeyboardType.Uri,

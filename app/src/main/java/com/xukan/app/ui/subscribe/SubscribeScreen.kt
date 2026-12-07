@@ -167,7 +167,7 @@ private fun SourceRow(
                 Dot(
                     color = when {
                         failed -> p.danger
-                        sub.enabled -> p.assert
+                        sub.enabled -> p.success
                         else -> p.track
                     },
                     size = 7.dp,

@@ -29,8 +29,8 @@ fun AppTheme(
 
     val scheme = if (isDark) {
         darkColorScheme(
-            primary = p.amber,
-            onPrimary = p.onAmber,
+            primary = p.tint,
+            onPrimary = p.onTint,
             background = p.canvas,
             onBackground = p.ink,
             surface = p.card,
@@ -43,8 +43,8 @@ fun AppTheme(
         )
     } else {
         lightColorScheme(
-            primary = p.amber,
-            onPrimary = p.onAmber,
+            primary = p.tint,
+            onPrimary = p.onTint,
             background = p.canvas,
             onBackground = p.ink,
             surface = p.card,

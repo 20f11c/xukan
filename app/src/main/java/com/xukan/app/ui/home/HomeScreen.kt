@@ -95,7 +95,7 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .padding(horizontal = AppSpace.l)
                 .clip(AppShape.card)
-                .background(if (running) p.amberSoft else p.card)
+                .background(if (running) p.tintSoft else p.card)
                 .then(
                     if (running || p.isDark) {
                         Modifier
@@ -113,7 +113,7 @@ fun HomeScreen(
         ) {
             Row(verticalAlignment = Alignment.Top) {
                 Box(modifier = Modifier.padding(top = 9.dp)) {
-                    Dot(color = if (running) p.amber else p.track, size = 9.dp)
+                    Dot(color = if (running) p.tint else p.track, size = 9.dp)
                 }
                 Spacer(Modifier.width(AppSpace.m))
                 Column {
@@ -153,7 +153,7 @@ fun HomeScreen(
                     title = row.title,
                     subtitle = row.subtitle,
                     value = row.value,
-                    valueTone = if (row.ok) Tone.Assert else Tone.Danger,
+                    valueTone = if (row.ok) Tone.Success else Tone.Danger,
                     onClick = row.onClick,
                 )
             }

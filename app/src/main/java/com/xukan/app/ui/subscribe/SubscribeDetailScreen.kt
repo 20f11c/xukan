@@ -113,7 +113,7 @@ fun SubscriptionDetailScreen(
                     color = when {
                         !sub.enabled -> p.track
                         failed -> p.danger
-                        else -> p.assert
+                        else -> p.success
                     },
                     size = 9.dp,
                 )
@@ -210,7 +210,7 @@ fun SubscriptionDetailScreen(
                     ListRow(
                         title = "来源签名",
                         value = "官方签名",
-                        valueTone = Tone.Assert,
+                        valueTone = Tone.Success,
                         showChevron = false,
                     )
                 }

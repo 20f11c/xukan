@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  图标前景：「规则框 → 动作」。
-  一个圆角方框代表规则（看到什么），一支箭头从框里穿出去代表执行（做什么）。
-  图形落在自适应图标安全区（66/108）内，笔画粗细与 App 内的 1.8dp 图标语言一致。
+  图标前景：快进双三角（»）。
+
+  概念来自产品本身 —— 「跳过广告，继续观看」。快进是跨语言的通用符号，
+  比规则框 / 播放三角更直接。只有两个实心形状、边缘清晰，
+  符合 HIG app-icons.md › Design：simple、clearly defined edges、
+  minimal number of shapes。图形落在自适应图标安全区内。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -10,20 +13,10 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 方框：规则的边界 -->
     <path
-        android:pathData="M45,34 H63 A11,11 0 0 1 74,45 V63 A11,11 0 0 1 63,74 H45 A11,11 0 0 1 34,63 V45 A11,11 0 0 1 45,34 Z"
-        android:strokeColor="#1A1200"
-        android:strokeWidth="7"
-        android:strokeLineJoin="round" />
-
-    <!-- 箭头：从规则里穿出的动作 -->
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,36 L46,54 L28,72 Z" />
     <path
-        android:pathData="M43,54 H64"
-        android:strokeColor="#1A1200"
-        android:strokeWidth="7"
-        android:strokeLineCap="round" />
-    <path
-        android:pathData="M61,45 L73,54 L61,63 Z"
-        android:fillColor="#1A1200" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M56,36 L74,54 L56,72 Z" />
 </vector>

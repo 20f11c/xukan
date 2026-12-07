@@ -46,16 +46,16 @@ import com.xukan.app.ui.theme.Palette
 
 /**
  * 语义色相。屏幕上所有"有色文字"都从这里取，不在别处手写 Color。
- * 琥珀被刻意排除在外：它只做填充，不做文字。
+ * 按 `color.md › Inclusive color`：颜色不是唯一载体，每个状态同时有文字说明。
  */
-enum class Tone { Ink, Soft, Muted, Danger, Assert }
+enum class Tone { Ink, Soft, Muted, Danger, Success }
 
 fun Tone.color(p: Palette): Color = when (this) {
     Tone.Ink -> p.ink
     Tone.Soft -> p.inkSoft
     Tone.Muted -> p.inkMuted
     Tone.Danger -> p.danger
-    Tone.Assert -> p.assert
+    Tone.Success -> p.success
 }
 
 /**
@@ -365,10 +365,10 @@ fun EmptyState(
 @Composable
 fun Notice(text: String, tone: Tone = Tone.Muted) {
     val p = LocalPalette.current
-    val tinted = tone == Tone.Danger || tone == Tone.Assert
+    val tinted = tone == Tone.Danger || tone == Tone.Success
     val bg = when (tone) {
         Tone.Danger -> p.dangerSoft
-        Tone.Assert -> p.assertSoft
+        Tone.Success -> p.successSoft
         else -> p.card
     }
     Row(

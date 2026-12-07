@@ -17,16 +17,16 @@ val keystoreProps = Properties().apply {
 }
 
 android {
-    namespace = "com.shortdrama.assist"
+    namespace = "com.jianxing.assist"
     compileSdk = 36
     buildToolsVersion = "36.1.0"
 
     defaultConfig {
-        applicationId = "com.shortdrama.assist"
+        applicationId = "com.jianxing.assist"
         minSdk = 24
         targetSdk = 36
-        versionCode = 20
-        versionName = "2.0.3"
+        versionCode = 21
+        versionName = "3.0.0"
     }
 
     signingConfigs {

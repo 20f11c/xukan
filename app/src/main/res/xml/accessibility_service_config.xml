@@ -19,4 +19,4 @@
     android:canTakeScreenshot="true"
     android:description="@string/accessibility_service_desc"
     android:notificationTimeout="100"
-    android:settingsActivity="com.shortdrama.assist.MainActivity" />
+    android:settingsActivity="com.jianxing.assist.MainActivity" />

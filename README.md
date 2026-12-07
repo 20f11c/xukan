@@ -1,10 +1,10 @@
-# 续播
+# 见行
 
 > 规则驱动的 Android 无障碍自动化工具，本机判定、不上传界面内容。
-> 当前内置规则用于短剧的「片尾自动续播 + 广告跳过」，引擎本身不绑定任何具体应用。
+> 见 = 读屏，行 = 执行。当前内置规则用于短剧的「片尾自动续播 + 广告跳过」，引擎本身不绑定任何具体应用。
 
-[![Android CI](https://github.com/20f11c/ShortDramaContPlay/actions/workflows/android.yml/badge.svg)](https://github.com/20f11c/ShortDramaContPlay/actions/workflows/android.yml)
-[![Version](https://img.shields.io/badge/version-2.0.3-blue)](https://github.com/20f11c/ShortDramaContPlay/releases/tag/debug)
+[![Android CI](https://github.com/20f11c/jianxing/actions/workflows/android.yml/badge.svg)](https://github.com/20f11c/jianxing/actions/workflows/android.yml)
+[![Version](https://img.shields.io/badge/version-3.0.0-blue)](https://github.com/20f11c/jianxing/releases/tag/debug)
 [![Platform](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202025.06-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
@@ -13,7 +13,7 @@
 
 ## 简介
 
-Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无障碍服务是唯一能拿到界面节点树、也能派发手势的正规通道，「续播」就是把这条路做成通用引擎：
+Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无障碍服务是唯一能拿到界面节点树、也能派发手势的正规通道，「见行」就是把这条路做成通用引擎：
 
 - **引擎不绑定应用**：一次判定 = 读到的节点树 + 一份规则包。规则里写清「看到什么文案 / 控件就做什么动作」。
 - **规则是数据不是代码**：App 按 URL 拉取 JSON，校验后缓存；失败沿用上次缓存，再失败回退内置规则。动作与安全护栏永远在本机代码里，远程规则改不动。
@@ -35,7 +35,7 @@ Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无�
 支持 Android 7.0+（`minSdk 24`），截图视觉兜底需 Android 11+。
 
 1. 装好后打开 App，首页会提示「已暂停」。
-2. 点状态卡 → 或 设置 → 无障碍 → 「续播」，打开无障碍服务。
+2. 点状态卡 → 或 设置 → 无障碍 → 「见行」，打开无障碍服务。
 3. 返回首页，状态卡变琥珀色「正在续播」即生效。
 4. 设置里打开「后台运行」（忽略电池优化）与通知，否则部分系统会冻结服务、收不到界面事件。
 
@@ -47,7 +47,7 @@ Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无�
 
 | 项 | 说明 |
 |---|---|
-| 主源 | `cdn.jsdelivr.net/gh/20f11c/ShortDramaContPlay@main/rules/com.phoenix.read.json` |
+| 主源 | `cdn.jsdelivr.net/gh/20f11c/jianxing@main/rules/com.phoenix.read.json` |
 | 备源 | GitHub raw（国内多数网络不可达，仅作兜底） |
 | 第三方源 | 任意 `https://` 开头的 JSON，无需签名 |
 | 失败处理 | 沿用上次缓存 → 回退内置规则，界面显示失败原因并可就地重试 |

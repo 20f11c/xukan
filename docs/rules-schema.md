@@ -34,7 +34,7 @@
   "package": "com.phoenix.read",
   "version": "2026.10.31",
   "minAppVersion": "1.4.0",
-  "homepage": "https://github.com/20f11c/ShortDramaContPlay",
+  "homepage": "https://github.com/20f11c/jianxing",
   "rules": []
 }
 ```

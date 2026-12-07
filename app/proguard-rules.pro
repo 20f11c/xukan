@@ -1,3 +1,2 @@
-# Shizuku UserService 由 Shizuku 按类名反射实例化，不能混淆/裁剪。
--keep class com.shortdrama.assist.ocr.ShizukuShellService { *; }
--keep class com.shortdrama.assist.ocr.** { *; }
+# 目前没有需要反射实例化的类（旧的 OCR/Shizuku 模块已移除）。
+# 以后如果加回通过类名反射加载的服务，在这里 -keep 对应包。

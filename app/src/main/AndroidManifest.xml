@@ -26,7 +26,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.JianXing"
+        android:theme="@style/Theme.XuKan"
         tools:targetApi="36">
 
         <!-- 入口：首页 / 订阅 / 设置 -->

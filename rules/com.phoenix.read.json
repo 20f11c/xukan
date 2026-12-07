@@ -4,7 +4,7 @@
   "package": "com.phoenix.read",
   "version": "2026.10.31",
   "minAppVersion": "1.4.0",
-  "homepage": "https://github.com/20f11c/jianxing",
+  "homepage": "https://github.com/20f11c/xukan",
   "rules": [
     {
       "id": "end-card-continue",

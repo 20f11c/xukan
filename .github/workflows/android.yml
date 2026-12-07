@@ -1,8 +1,10 @@
 name: Android CI
 
 on:
+  # main = 对外公开（只验证可编译，不发布调试包）
+  # dev  = 日常调试（构建后覆盖发布到 debug release）
   push:
-    branches: [main, redesign-v2]
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
 
@@ -77,18 +79,20 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      # 产出一个固定地址的调试包：Releases 里 `debug` 这个 tag 每次 push 覆盖。
-      # 这样不用登录也能下载，手机浏览器和 GitHub App 的 Releases 页都看得到。
+      # 只有 dev 分支和手动触发才发布调试包；main 只验证可编译。
+      # 固定地址：Releases 的 `debug` tag 每次覆盖，免登录下载。
       - name: Publish rolling debug release
-        if: success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: >-
+          success() &&
+          (github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG=debug
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
-              --title "续播 · 最新调试包" \
-              --notes "每次 push 覆盖同一个包。带 .debug 后缀，可与正式版共存。" \
+              --title "续看 · 最新调试包" \
+              --notes "dev 分支每次构建覆盖同一个包。带 .debug 后缀，可与正式版共存。" \
               --prerelease
           fi
           gh release upload "$TAG" app/build/outputs/apk/debug/*.apk --clobber

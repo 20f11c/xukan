@@ -102,7 +102,12 @@ object Updater {
                 versionName = incoming.second,
                 versionCode = incoming.first,
                 apkUrl = apkUrl,
-                notes = releaseNotes.take(300),
+                notes = releaseNotes
+                    .lines()
+                    .filterNot { it.startsWith("xukan-version") || it.startsWith("xukan-code") }
+                    .joinToString("\n")
+                    .trim()
+                    .take(300),
             )
         } catch (_: Exception) {
             null // 网络失败静默忽略，不打扰用户
@@ -142,10 +147,16 @@ object Updater {
         return Pair(code, name)
     }
 
-    /** 版本名比较：1.0.2 > 1.0.1。 */
+    /**
+     * 版本名比较：1.0.2 > 1.0.1。
+     *
+     * 先剥掉非数字后缀 —— 调试版的 versionName 带 `-debug`（build.gradle 的
+     * versionNameSuffix），不剥的话 `"10-debug".toIntOrNull()` 返回 null 被丢弃，
+     * 1.0.10-debug 会退化成 [1,0]，反而被判成比 1.0.10 更旧/更新，导致误报。
+     */
     private fun compareVer(a: String, b: String): Int {
-        val va = a.split('.').mapNotNull { it.toIntOrNull() }
-        val vb = b.split('.').mapNotNull { it.toIntOrNull() }
+        val va = a.substringBefore('-').split('.').mapNotNull { it.toIntOrNull() }
+        val vb = b.substringBefore('-').split('.').mapNotNull { it.toIntOrNull() }
         for (i in 0 until maxOf(va.size, vb.size)) {
             val x = va.getOrElse(i) { 0 }
             val y = vb.getOrElse(i) { 0 }

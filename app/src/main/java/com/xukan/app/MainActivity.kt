@@ -666,7 +666,7 @@ private fun RootApp(initialExtra: String?) {
         ConfirmDialog(
             visible = availableUpdate != null,
             title = "发现新版本 ${availableUpdate?.versionName ?: ""}",
-            message = (availableUpdate?.let { "tag ${it.tag}\n\n${it.notes}" } ?: "")
+            message = (availableUpdate?.notes ?: "")
                 .ifBlank { "有新版本可用，是否下载并安装？" },
             confirmLabel = "下载并安装",
             onConfirm = {

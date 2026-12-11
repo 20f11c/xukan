@@ -70,14 +70,19 @@ private fun CaptureApp() {
     var adCount by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
+        var tick = 0
         while (true) {
             connected = CaptureService.instance != null
             overlayOn = MarkerOverlay.isShowing()
             count = CaptureService.count
-            val (l, b) = Capture.stats(ctx)
-            lines = l
-            bytes = b
-            adCount = Labels.stats(ctx).first
+            // 文件统计要读全量，别跟界面刷新一样每秒来一次
+            if (tick % 3 == 0) {
+                val (l, b) = Capture.stats(ctx)
+                lines = l
+                bytes = b
+                adCount = Labels.stats(ctx).first
+            }
+            tick++
             delay(1000)
         }
     }
@@ -205,7 +210,9 @@ private fun CaptureApp() {
                 Step("1", "开启上面的「标记悬浮条」")
                 Step("2", "打开抖音，正常刷")
                 Step("3", "看到广告，点悬浮条上的「标记广告」")
-                Step("4", "它会抓下当时的节点树并标为广告")
+                Step("4", "边框转一圈 = 正在抓；震两下 = 已标记；震一下长的 = 没抓到")
+                Step("5", "拖动可以挪位置，长按收起悬浮条")
+                Step("6", "标错了点下面的「撤销上一条」")
             }
 
             Spacer(Modifier.height(12.dp))
@@ -269,6 +276,22 @@ private fun CaptureApp() {
                 ) { Text("去开启无障碍服务", fontSize = 16.sp) }
                 Spacer(Modifier.height(12.dp))
             }
+
+            OutlinedButton(
+                onClick = {
+                    val id = Labels.undoLast(ctx)
+                    adCount = Labels.stats(ctx).first
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (id.isNullOrBlank()) "没有可撤销的标注" else "已撤销 $id",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF0056B3)),
+            ) { Text("撤销上一条标注", fontSize = 15.sp) }
+
+            Spacer(Modifier.height(10.dp))
 
             OutlinedButton(
                 onClick = {

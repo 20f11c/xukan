@@ -50,6 +50,16 @@ object RuleEngine {
     private val confirmSince = HashMap<String, Pair<String, Long>>()
 
     /** 订阅被增删改或重新拉取后调用，下一次匹配重新编译。 */
+    /**
+     * 当前已加载规则覆盖的包名集合。
+     *
+     * 检测器用它判断「这个前台 App 要不要扫」—— 加订阅就能支持新 App，
+     * 不需要在代码里维护白名单。
+     */
+    @Synchronized
+    fun compiledPackageNames(ctx: Context): Set<String> =
+        compiledRules(ctx).mapNotNull { it.packageName.takeIf { p -> p.isNotBlank() } }.toSet()
+
     fun invalidate() {
         generation++
     }

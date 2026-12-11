@@ -42,6 +42,7 @@ class DramaDetector(private val service: AccessibilityService) {
         
         private val NON_TARGET_PACKAGES = setOf(
             "com.xukan.app",
+            "com.xukan.app.debug",   // 调试版自己
             "com.android.systemui",
             "miui.systemui.plugin",
         )
@@ -244,7 +245,10 @@ class DramaDetector(private val service: AccessibilityService) {
             return
         }
 
-        if (fgPkg !in DramaRules.supportedPackagesList()) {
+        // 适配哪些应用由已加载的规则包决定，不再硬编码红果。
+        // 以前这里写死 DramaRules.supportedPackagesList()（只有 com.phoenix.read），
+        // 抖音等新包在扫描开始前就被拦下，规则引擎根本没机会执行。
+        if (!isPackageSupported(fgPkg)) {
             report("当前 App ($fgPkg) 不在检测范围内", onResult)
             return
         }
@@ -514,7 +518,7 @@ class DramaDetector(private val service: AccessibilityService) {
             return
         }
         if (!isWindowStateChange) return
-        if (fgPkg !in DramaRules.supportedPackagesList()) return
+        if (!isPackageSupported(fgPkg)) return
         scheduleRetry(RETRY_DELAY_MS, "窗口切换")
     }
 
@@ -522,6 +526,19 @@ class DramaDetector(private val service: AccessibilityService) {
         handler.removeCallbacks(retryRunnable)
         retryPending = true
         handler.postDelayed(retryRunnable, delay)
+    }
+
+    /**
+     * 这个前台包名是否有规则覆盖。
+     *
+     * 来源是已加载的规则包（含内置红果规则），而不是写死的白名单 ——
+     * 加一个订阅源就能支持新 App，不用改代码。
+     */
+    private fun isPackageSupported(fgPkg: String): Boolean {
+        if (fgPkg in DramaRules.supportedPackagesList()) return true
+        return runCatching {
+            RuleEngine.compiledPackageNames(service).contains(fgPkg)
+        }.getOrDefault(false)
     }
 
     private fun isLandscapeAmbiguous(frameW: Int, frameH: Int, pageText: String, fgPkg: String): Boolean {

@@ -2,42 +2,31 @@ package com.xukan.app
 
 import android.content.Context
 
-/** 用户可调设置。 */
+/**
+ * 用户可调设置。
+ *
+ * 这里只放**引擎级**的开关。动作类型（续播 / 广告跳过）和具体场景
+ * （直播间 / 带货卡）的开关全部由规则包声明、在订阅详情里切换 ——
+ * 引擎本来就按前台包名判定，想临时停某个 App 关它的订阅即可，
+ * 不需要再维护一套全局总闸。
+ */
 object AppSettings {
 
     private const val PREFS = "sd_settings"
 
     private const val KEY_DARK = "dark_mode_override"
     private const val KEY_A11Y_MODE = "accessibility_mode"
-    private const val KEY_AD_SKIP = "ad_skip_enabled"
-    private const val KEY_AUTO_CONTINUE = "auto_continue_enabled"
 
     private fun prefs(ctx: Context) =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    // === 自动化模式 ===
+    // === 引擎总开关 ===
 
-    /** 无障碍模式：使用无障碍服务检测片尾和广告。 */
+    /** 无障碍模式：整个自动化引擎是否运行。 */
     fun isA11yMode(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_A11Y_MODE, true)
 
     fun setA11yMode(ctx: Context, value: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_A11Y_MODE, value).apply()
-    }
-
-    // === 功能开关 ===
-    
-    /** 广告自动跳过 */
-    fun isAdSkipEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_AD_SKIP, true)
-
-    fun setAdSkipEnabled(ctx: Context, value: Boolean) {
-        prefs(ctx).edit().putBoolean(KEY_AD_SKIP, value).apply()
-    }
-
-    /** 片尾自动续播 */
-    fun isAutoContinueEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_AUTO_CONTINUE, true)
-
-    fun setAutoContinueEnabled(ctx: Context, value: Boolean) {
-        prefs(ctx).edit().putBoolean(KEY_AUTO_CONTINUE, value).apply()
     }
 
     // === 外观 ===

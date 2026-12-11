@@ -36,7 +36,6 @@ import com.xukan.app.ui.kit.ListRow
 import com.xukan.app.ui.kit.PrimaryButton
 import com.xukan.app.ui.kit.Screen
 import com.xukan.app.ui.kit.SectionLabel
-import com.xukan.app.ui.kit.SwitchRow
 import com.xukan.app.ui.kit.Tone
 import com.xukan.app.ui.theme.AppShape
 import com.xukan.app.ui.theme.AppSpace
@@ -73,10 +72,6 @@ fun HomeScreen(
     running: Boolean,
     headline: String,
     subtitle: String,
-    autoContinue: Boolean,
-    onAutoContinue: (Boolean) -> Unit,
-    adSkip: Boolean,
-    onAdSkip: (Boolean) -> Unit,
     permissions: List<PermissionRow>,
     stats: List<StatItem>,
     statsFootnote: String,
@@ -126,23 +121,6 @@ fun HomeScreen(
                 Spacer(Modifier.height(AppSpace.l))
                 PrimaryButton(text = actionLabel, onClick = onAction)
             }
-        }
-
-        SectionLabel("快捷开关")
-        Card {
-            SwitchRow(
-                title = "自动续播",
-                subtitle = "片尾出现提示时自动上滑下一集",
-                checked = autoContinue,
-                onCheckedChange = onAutoContinue,
-            )
-            Divider()
-            SwitchRow(
-                title = "广告跳过",
-                subtitle = "识别开屏 · 插屏 · 信息流广告",
-                checked = adSkip,
-                onCheckedChange = onAdSkip,
-            )
         }
 
         SectionLabel("其他权限")

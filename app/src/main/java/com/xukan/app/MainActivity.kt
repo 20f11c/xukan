@@ -145,8 +145,6 @@ private fun RootApp(initialExtra: String?) {
     val a11yEnabledInSettings = remember(tick) {
         AutoPlayAccessibilityService.isEnabledInSettings(ctx)
     }
-    val autoContinueOn = remember(tick) { AppSettings.isAutoContinueEnabled(ctx) }
-    val adSkipOn = remember(tick) { AppSettings.isAdSkipEnabled(ctx) }
     val batteryOk = remember(tick) { isIgnoringBattery(ctx) }
     val notificationsOk = remember(tick) {
         NotificationManagerCompat.from(ctx).areNotificationsEnabled()
@@ -183,7 +181,7 @@ private fun RootApp(initialExtra: String?) {
 
     val scope = rememberCoroutineScope()
     val enabledCount = subscriptions.count { it.enabled }
-    val running = a11yConnected && (autoContinueOn || adSkipOn)
+    val running = a11yConnected
     val p = LocalPalette.current
 
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -304,17 +302,7 @@ private fun RootApp(initialExtra: String?) {
                     !targetInstalled -> "没有找到目标应用，装上后回来"
                     running -> buildSubtitle(enabledCount, a11yConnected)
                     !a11yEnabledInSettings -> "无障碍服务未开启，规则一条都不会执行"
-                    else -> "自动续播和广告跳过都关着，所以什么都没做"
-                },
-                autoContinue = autoContinueOn,
-                onAutoContinue = { on ->
-                    AppSettings.setAutoContinueEnabled(ctx, on)
-                    DevLog.event("app", "自动续播 → $on", tag = "App")
-                },
-                adSkip = adSkipOn,
-                onAdSkip = { on ->
-                    AppSettings.setAdSkipEnabled(ctx, on)
-                    DevLog.event("app", "广告跳过 → $on", tag = "App")
+                    else -> "无障碍已连接，等待目标应用出现"
                 },
                 permissions = listOf(
                     PermissionRow(
@@ -434,8 +422,7 @@ private fun RootApp(initialExtra: String?) {
                     openUrl(ctx, "https://github.com/20f11c/xukan")
                 },
                 onResetDefaults = {
-                    AppSettings.setAutoContinueEnabled(ctx, true)
-                    AppSettings.setAdSkipEnabled(ctx, true)
+                    AppSettings.setA11yMode(ctx, true)
                     toast(ctx, "已恢复默认设置")
                 },
                 bottomInset = bottomInset,

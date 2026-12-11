@@ -182,7 +182,6 @@ class AutoPlayAccessibilityService : AccessibilityService() {
         detector?.scanOnce(callback) ?: callback("无障碍服务尚未就绪")
     }
 
-    /** 当前是否启用了任一自动功能 */
-    fun hasAnyFeatureEnabled(): Boolean =
-        AppSettings.isAutoContinueEnabled(this) || AppSettings.isAdSkipEnabled(this)
+    /** 引擎是否应当运行：只看无障碍模式，动作开关归规则包管。 */
+    fun hasAnyFeatureEnabled(): Boolean = AppSettings.isA11yMode(this)
 }

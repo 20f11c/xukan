@@ -171,10 +171,14 @@ class DramaDetector(private val service: AccessibilityService) {
         }
     }
 
-    private fun isEnabled(): Boolean {
-        return AppSettings.isA11yMode(service) && 
-               (AppSettings.isAutoContinueEnabled(service) || AppSettings.isAdSkipEnabled(service))
-    }
+    /**
+     * 引擎是否运行。
+     *
+     * 只看无障碍模式本身：动作类型与具体场景的开关全部交给规则包
+     * （规则里用 switch 声明，用户按规则粒度切换）。
+     * 想临时停某个 App，关它的订阅即可 —— 引擎本来就按前台包名判定。
+     */
+    private fun isEnabled(): Boolean = AppSettings.isA11yMode(service)
 
     fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (!isEnabled()) return
@@ -275,22 +279,9 @@ class DramaDetector(private val service: AccessibilityService) {
         var action = RuleEngine.match(service, nodes, pageText, frameW, frameH, fgPkg)
             ?: DramaRules.match(nodes, pageText, frameW, frameH, fgPkg)
         
-        // 检查功能开关
-        if (action != null) {
-            val isEndCard = action.reason == DramaRules.REASON_END_CARD
-            val isAd = !isEndCard
-            
-            if (isEndCard && !AppSettings.isAutoContinueEnabled(service)) {
-                action = null
-            } else if (isAd && !AppSettings.isAdSkipEnabled(service)) {
-                action = null
-            }
-        }
-        
         // 横屏橙色按钮检测（仅广告跳过）
         val nowOrange = SystemClock.uptimeMillis()
-        val landscapeAmbiguous = action == null && 
-            AppSettings.isAdSkipEnabled(service) &&
+        val landscapeAmbiguous = action == null &&
             isLandscapeAmbiguous(frameW, frameH, pageText, fgPkg)
             
         if (landscapeAmbiguous && nowOrange >= nextAllowedAt) {

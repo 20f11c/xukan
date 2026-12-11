@@ -109,7 +109,7 @@ fun SettingsScreen(
             Divider()
             ListRow(
                 title = "恢复默认设置",
-                subtitle = "自动续播与广告跳过回到开启状态",
+                subtitle = "无障碍模式回到开启状态",
                 titleTone = Tone.Danger,
                 showChevron = false,
                 onClick = {
@@ -124,7 +124,7 @@ fun SettingsScreen(
     ConfirmDialog(
         visible = confirmReset,
         title = "恢复默认设置？",
-        message = "自动续播与广告跳过会回到开启状态，其他设置不受影响。",
+        message = "无障碍模式会回到开启状态，其他设置不受影响。",
         confirmLabel = "恢复",
         destructive = true,
         onConfirm = {

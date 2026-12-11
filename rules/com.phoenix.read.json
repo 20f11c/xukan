@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "name": "红果免费短剧",
   "package": "com.phoenix.read",
-  "version": "2026.12.11.1",
-  "minAppVersion": "1.4.0",
+  "version": "2026.12.11.2",
+  "minAppVersion": "1.0.0",
   "homepage": "https://github.com/20f11c/xukan",
   "rules": [
     {

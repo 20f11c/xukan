@@ -13,11 +13,21 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -58,7 +69,9 @@ import com.xukan.app.ui.subscribe.AddSubscriptionSheet
 import com.xukan.app.ui.subscribe.SubscribeScreen
 import com.xukan.app.ui.subscribe.SubscriptionDetailScreen
 import com.xukan.app.ui.subscribe.RulesScreen
+import com.xukan.app.ui.theme.AppSpace
 import com.xukan.app.ui.theme.AppTheme
+import com.xukan.app.ui.theme.AppType
 import com.xukan.app.ui.theme.LocalPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -178,7 +191,10 @@ private fun RootApp(initialExtra: String?) {
     var switchVersion by remember { mutableIntStateOf(0) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<Updater.Release?>(null) }
+    // 应用内下载状态：null = 没在下载；非 null = 正在下载/完成/失败
+    var downloadState by remember { mutableStateOf<Updater.DownloadResult?>(null) }
     var devLogEnabled by remember { mutableStateOf(DevLog.isEnabled(ctx)) }
+
     var logCount by remember { mutableLongStateOf(0L) }
 
     val scope = rememberCoroutineScope()
@@ -650,6 +666,18 @@ private fun RootApp(initialExtra: String?) {
             }
         }
 
+        // 更新下载进度：浮在底栏正上方，任何页面都能看到
+        UpdateDownloadBanner(
+            state = downloadState,
+            onCancel = {
+                Updater.cancelDownload()
+                downloadState = null
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottomInset),
+        )
+
         Box(modifier = Modifier.align(Alignment.BottomCenter)) {
             BottomNav(
                 current = tab,
@@ -728,11 +756,31 @@ private fun RootApp(initialExtra: String?) {
                 .ifBlank { "有新版本可用，是否下载并安装？" },
             confirmLabel = "下载并安装",
             onConfirm = {
-                availableUpdate?.let { Updater.download(ctx, it) }
+                val rel = availableUpdate
                 availableUpdate = null
+                if (rel != null) {
+                    downloadState = Updater.DownloadResult.Progress(0L, -1L)
+                    scope.launch {
+                        Updater.download(ctx, rel) { result ->
+                            downloadState = result
+                            when (result) {
+                                is Updater.DownloadResult.Done -> {
+                                    // 下载完成，自动拉起安装界面；清掉进度状态
+                                    Updater.install(ctx, result.uri)
+                                    downloadState = null
+                                }
+                                is Updater.DownloadResult.Failed -> {
+                                    toast(ctx, result.reason)
+                                }
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
             },
             onDismiss = { availableUpdate = null },
         )
+
     }
 }
 
@@ -801,4 +849,95 @@ private fun copyToClipboard(ctx: Context, text: String) {
 
 private fun toast(ctx: Context, text: String) {
     Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show()
+}
+
+/**
+ * 更新下载进度浮层：浮在底栏上方，下载中/完成/失败时显示。
+ *
+ * 用 LinearProgressIndicator 而不是自绘：Material3 组件自带 indeterminate 动画，
+ * 服务器没返回 Content-Length 时（total < 0）自动走转圈模式，不用自己写动画。
+ */
+@Composable
+private fun UpdateDownloadBanner(
+    state: Updater.DownloadResult?,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (state == null) return
+    val p = LocalPalette.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppSpace.l),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(p.card)
+                .padding(AppSpace.l),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = when (state) {
+                        is Updater.DownloadResult.Progress -> "正在下载更新…"
+                        is Updater.DownloadResult.Done -> "下载完成，正在安装"
+                        is Updater.DownloadResult.Failed -> "下载失败"
+                    },
+                    style = AppType.heading,
+                    color = p.ink,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state is Updater.DownloadResult.Progress) {
+                    Text(
+                        text = "取消",
+                        style = AppType.note,
+                        color = p.inkSoft,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onCancel() }
+                            .padding(horizontal = AppSpace.s, vertical = AppSpace.xs),
+                    )
+                }
+            }
+            Spacer(Modifier.height(AppSpace.s))
+            when (state) {
+                is Updater.DownloadResult.Progress -> {
+                    val pct = if (state.total > 0) {
+                        (state.downloaded * 100 / state.total).toInt().coerceIn(0, 100)
+                    } else -1
+                    if (pct >= 0) {
+                        LinearProgressIndicator(
+                            progress = { pct / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(AppSpace.xs))
+                        Text(
+                            text = "$pct% · ${state.downloaded / 1024} KB" +
+                                if (state.total > 0) " / ${state.total / 1024} KB" else "",
+                            style = AppType.note,
+                            color = p.inkSoft,
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(AppSpace.xs))
+                        Text(
+                            text = "已下载 ${state.downloaded / 1024} KB",
+                            style = AppType.note,
+                            color = p.inkSoft,
+                        )
+                    }
+                }
+                is Updater.DownloadResult.Done -> {
+                    LinearProgressIndicator(
+                        progress = { 1f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                is Updater.DownloadResult.Failed -> {
+                    Text(text = state.reason, style = AppType.note, color = p.danger)
+                }
+            }
+        }
+    }
 }

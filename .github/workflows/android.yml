@@ -138,8 +138,8 @@ jobs:
             gh release upload "$TAG" "$APK" --clobber
           else
             gh release create "$TAG" "$APK" \
-              --title "续看 1.0.0" \
-              --notes "首个正式版。包名 com.xukan.app，与调试版可共存。" \
+              --title "续看 $VER" \
+              --notes "正式版。包名 com.xukan.app，与调试版可共存。" \
               --generate-notes
           fi
           echo "正式版下载：https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/app-release.apk"

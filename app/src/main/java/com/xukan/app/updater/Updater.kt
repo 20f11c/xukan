@@ -131,11 +131,11 @@ object Updater {
 
     /** 版本名比较：1.0.2 > 1.0.1。 */
     private fun compareVer(a: String, b: String): Int {
-        val as = a.split('.').mapNotNull { it.toIntOrNull() }
-        val bs = b.split('.').mapNotNull { it.toIntOrNull() }
-        for (i in 0 until maxOf(as.size, bs.size)) {
-            val x = as.getOrElse(i) { 0 }
-            val y = bs.getOrElse(i) { 0 }
+        val va = a.split('.').mapNotNull { it.toIntOrNull() }
+        val vb = b.split('.').mapNotNull { it.toIntOrNull() }
+        for (i in 0 until maxOf(va.size, vb.size)) {
+            val x = va.getOrElse(i) { 0 }
+            val y = vb.getOrElse(i) { 0 }
             if (x != y) return x - y
         }
         return 0

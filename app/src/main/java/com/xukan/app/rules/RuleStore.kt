@@ -109,9 +109,13 @@ object RuleStore {
         val best = results.reduce { a, b ->
             if (compareVersion(b.version, a.version) > 0) b else a
         }
+        // 先比版本号；版本号相同时再比内容哈希 —— 同一天多次更新如果忘了加序号，
+        // 版本号会一样，只比版本会漏掉更新。哈希兜住这种情况。
+        val newer = cachedVersion == null || compareVersion(best.version, cachedVersion) > 0
+        val changed = !newer && cachedChecksum(ctx, sub.id)?.let { it != checksumOf(best.text) } == true
         RemoteVersion(
             version = best.version,
-            hasUpdate = cachedVersion == null || compareVersion(best.version, cachedVersion) > 0,
+            hasUpdate = newer || changed,
         )
     }
 
@@ -243,6 +247,7 @@ object RuleStore {
     fun clearCache(ctx: Context, subId: String) {
         // delete() 对不存在的文件返回 false，本来就不需要额外判断。
         runCatching { cacheFile(ctx, subId).delete() }
+        runCatching { checksumFile(ctx, subId).delete() }
         runCatching { metaFile(ctx, subId).delete() }
     }
 
@@ -327,11 +332,27 @@ object RuleStore {
         return if (cleaned.isEmpty()) "_" else cleaned.take(64)
     }
 
+    /** 内容哈希（SHA-256 前 16 位十六进制）：版本号相同时用来判断内容是否真的变了。 */
+    private fun checksumOf(text: String): String = runCatching {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        md.digest(text.toByteArray(Charsets.UTF_8))
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+    }.getOrDefault("")
+
+    private fun checksumFile(ctx: Context, subId: String): File =
+        File(cacheDir(ctx), safeName(subId) + ".sha")
+
+    private fun cachedChecksum(ctx: Context, subId: String): String? = runCatching {
+        checksumFile(ctx, subId).takeIf { it.exists() }?.readText()?.trim()?.ifBlank { null }
+    }.getOrNull()
+
     private fun writeCache(ctx: Context, subId: String, raw: String, at: Long) {
         val dir = cacheDir(ctx)
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("缓存目录不可写")
         cacheFile(ctx, subId).writeText(raw)
         metaFile(ctx, subId).writeText(at.toString())
+        runCatching { checksumFile(ctx, subId).writeText(checksumOf(raw)) }
     }
 
     private fun readFetchedAt(ctx: Context, subId: String): Long = runCatching {

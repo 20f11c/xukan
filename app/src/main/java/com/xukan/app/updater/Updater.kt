@@ -87,14 +87,15 @@ object Updater {
             }
             if (apkUrl.isBlank()) return@withContext null
 
-            val current = currentVersion(ctx)
+            val currentCode = currentVersionCode(ctx)
             val releaseNotes = root.optString("body", "")
             // 优先读 release body 里的版本标记（调试包的 tag 固定是 "debug"，不能当版本用）；
             // 正式版的 tag 形如 v1.0.8+9，可以直接解析。
             val incoming = parseBodyVersion(releaseNotes) ?: parseVersion(tag)
-            val newer = incoming.first > current.first ||
-                (incoming.first == current.first && compareVer(incoming.second, current.second) > 0)
-            if (!newer) return@withContext null
+            // 只比 versionCode：它是整数，没有解析歧义。
+            // 版本名不可靠 —— 调试版带 -debug 后缀（versionNameSuffix），
+            // 按 '.' 切分时 "11-debug" 解析失败被丢弃，会让 1.0.11-debug 退化并误报。
+            if (incoming.first <= currentCode) return@withContext null
 
             prefs(ctx).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
             Release(
@@ -114,16 +115,17 @@ object Updater {
         }
     }
 
-    private fun currentVersion(ctx: Context): Pair<Int, String> = try {
+    /** 当前安装包的 versionCode。只用来比新旧，不关心版本名。 */
+    private fun currentVersionCode(ctx: Context): Int = try {
         val p = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            Pair(p.longVersionCode.toInt(), p.versionName ?: "")
+            p.longVersionCode.toInt()
         } else {
             @Suppress("DEPRECATION")
-            Pair(p.versionCode, p.versionName ?: "")
+            p.versionCode
         }
     } catch (_: Exception) {
-        Pair(0, "")
+        0
     }
 
     /**
@@ -147,23 +149,6 @@ object Updater {
         return Pair(code, name)
     }
 
-    /**
-     * 版本名比较：1.0.2 > 1.0.1。
-     *
-     * 先剥掉非数字后缀 —— 调试版的 versionName 带 `-debug`（build.gradle 的
-     * versionNameSuffix），不剥的话 `"10-debug".toIntOrNull()` 返回 null 被丢弃，
-     * 1.0.10-debug 会退化成 [1,0]，反而被判成比 1.0.10 更旧/更新，导致误报。
-     */
-    private fun compareVer(a: String, b: String): Int {
-        val va = a.substringBefore('-').split('.').mapNotNull { it.toIntOrNull() }
-        val vb = b.substringBefore('-').split('.').mapNotNull { it.toIntOrNull() }
-        for (i in 0 until maxOf(va.size, vb.size)) {
-            val x = va.getOrElse(i) { 0 }
-            val y = vb.getOrElse(i) { 0 }
-            if (x != y) return x - y
-        }
-        return 0
-    }
 
     /** 用系统 DownloadManager 后台下载，下载完成由 [DownloadReceiver] 拉起安装。 */
     fun download(ctx: Context, release: Release) {

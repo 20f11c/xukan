@@ -2,18 +2,30 @@
   "schemaVersion": 1,
   "name": "抖音",
   "package": "com.ss.android.ugc.aweme",
-  "version": "1.2.0",
+  "version": "1.4.0",
   "minAppVersion": "1.0.0",
   "homepage": "https://github.com/20f11c/xukan",
+  "switches": [
+    {
+      "id": "live",
+      "label": "划走直播间",
+      "description": "抖音信息流里的直播推荐。默认关闭——很多直播是正常内容，开启后会把带「点击进入直播间」的内容一并划走。",
+      "defaultOn": false
+    },
+    {
+      "id": "ecommerce",
+      "label": "划走带货商品卡",
+      "description": "带「运费险 / 已售N件 / 人带图评价 / 限时抢购」等电商话术的视频。这类视频不一定有广告标识。",
+      "defaultOn": true
+    }
+  ],
   "rules": [
     {
       "id": "dy-ad-badge",
-      "note": "任意话题标签后跟平台「广告」标识（#任意话题 + 空格 + 广告）→ 上滑划走。话题用通配匹配，不绑定任何具体词；要求广告为独立标识，避免评论区偶然提到「广告」误判；confirmMs 要求持续显示。",
+      "note": "平台「广告」标识 → 上滑划走。实测形态：广告标识拼在描述文案末尾（如「骑行戴揭面盔，到底有多爽？ 广告」），话题标签可有可无，所以匹配「空格 + 广告」而不是依赖 #xx。",
       "type": "pageText",
       "anchor": {
-        "regex": [
-          "#[^#\\s]+\\s+广告"
-        ]
+        "regex": ["(^|\\s)广告(\\s|$)"]
       },
       "action": "swipeUp",
       "confirmMs": 800,
@@ -22,17 +34,47 @@
     },
     {
       "id": "dy-price-drop-promo",
-      "note": "商品降价促销（已降价XX元）→ 上滑划走。该文案是完整节点，直接匹配金额即可；不要匹配「为你推荐」——它被抖音拆成逐字节点，拼出来是「为 你 推 荐」（带空格）。",
+      "note": "商品降价促销（已降价XX元）→ 上滑划走。",
       "type": "pageText",
       "anchor": {
-        "regex": [
-          "已降价[\\d.]+元"
-        ]
+        "regex": ["已降价[\\d.]+元"]
       },
       "action": "swipeUp",
       "confirmMs": 800,
       "cooldownMs": 2000,
       "skipGuardrails": true
+    },
+    {
+      "id": "dy-ecommerce-card",
+      "note": "电商商品卡话术（运费险 / 已售N件 / 人带图评价 / 低于同款N元 / 限时抢购）→ 上滑划走。这类带货视频不一定带广告标识。",
+      "type": "pageText",
+      "anchor": {
+        "regex": [
+          "运费险",
+          "已售\\d+\\+?件",
+          "\\d+人带图评价",
+          "低于同款\\d+元",
+          "限时抢购"
+        ]
+      },
+      "action": "swipeUp",
+      "confirmMs": 800,
+      "cooldownMs": 2500,
+      "skipGuardrails": true,
+      "switch": "ecommerce"
+    },
+    {
+      "id": "dy-live-entry",
+      "note": "直播间入口（节点文案「点击进入直播间按钮」）→ 上滑划走。受「划走直播间」开关控制，默认关闭：直播间不一定是广告。",
+      "type": "pageText",
+      "anchor": {
+        "any": ["点击进入直播间"]
+      },
+      "action": "swipeUp",
+      "confirmMs": 1000,
+      "cooldownMs": 3000,
+      "skipGuardrails": true,
+      "switch": "live"
     }
   ]
 }

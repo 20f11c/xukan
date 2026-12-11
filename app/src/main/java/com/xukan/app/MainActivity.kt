@@ -37,6 +37,7 @@ import com.xukan.app.accessibility.A11yState
 import com.xukan.app.accessibility.AutoPlayAccessibilityService
 import com.xukan.app.rules.RuleEngine
 import com.xukan.app.rules.RuleOverrideStore
+import com.xukan.app.rules.RuleSwitchStore
 import com.xukan.app.rules.RulePackage
 import com.xukan.app.rules.RuleStore
 import com.xukan.app.rules.RuleSubscription
@@ -174,6 +175,7 @@ private fun RootApp(initialExtra: String?) {
     var addUrl by remember { mutableStateOf("") }
     var addError by remember { mutableStateOf<String?>(null) }
     var ruleOverridesVersion by remember { mutableIntStateOf(0) }
+    var switchVersion by remember { mutableIntStateOf(0) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<Updater.Release?>(null) }
     var devLogEnabled by remember { mutableStateOf(DevLog.isEnabled(ctx)) }
@@ -473,10 +475,22 @@ private fun RootApp(initialExtra: String?) {
                     val overrides = remember(sub.id, ruleOverridesVersion) {
                         RuleOverrideStore.load(ctx, sub.id)
                     }
+                    val pkgNow = packages[sub.id]
+                    val switchStates = remember(sub.id, switchVersion, pkgNow) {
+                        pkgNow?.switches?.associate { it.id to RuleSwitchStore.isOn(
+                            ctx, RuleSwitchStore.keyOf(sub.id, it.id), it.defaultOn
+                        ) } ?: emptyMap()
+                    }
                     RulesScreen(
                         subName = sub.name,
-                        pkg = packages[sub.id],
+                        pkg = pkgNow,
                         overrides = overrides,
+                        switchStates = switchStates,
+                        onSwitchChange = { switchId, on ->
+                            RuleSwitchStore.setOn(ctx, RuleSwitchStore.keyOf(sub.id, switchId), on)
+                            switchVersion++
+                            toast(ctx, if (on) "已开启" else "已关闭")
+                        },
                         onBack = { pop() },
                         onSave = { ruleId, anyWords, regexWords ->
                             val next = overrides.toMutableMap().apply {

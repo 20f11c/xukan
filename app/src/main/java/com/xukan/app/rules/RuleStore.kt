@@ -322,6 +322,21 @@ object RuleStore {
         val rules = root.optJSONArray("rules") ?: return null
         if (rules.length() > MAX_RULES) return null
 
+        // 规则包声明的开关：UI 据此渲染，用户切换后实时生效
+        val switchList = ArrayList<RuleSwitch>()
+        root.optJSONArray("switches")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.textOrNull("id") ?: continue
+                switchList += RuleSwitch(
+                    id = id,
+                    label = obj.textOrNull("label") ?: id,
+                    description = obj.textOrNull("description").orEmpty(),
+                    defaultOn = obj.optBoolean("defaultOn", false),
+                )
+            }
+        }
+
         val warnings = ArrayList<String>()
         val specs = ArrayList<RuleSpec>(rules.length())
         for (i in 0 until rules.length()) {
@@ -333,13 +348,25 @@ object RuleStore {
             parseRule(obj, warnings)?.let { specs += it }
         }
 
+        // 规则引用了未声明的开关 → 该规则永远匹配不到，记警告并清空 switch
+        val declared = switchList.map { it.id }.toSet()
+        val fixed = specs.map { spec ->
+            if (spec.switch.isNotEmpty() && spec.switch !in declared) {
+                warnings += "${spec.id}: 引用了未声明的开关 \"${spec.switch}\"，已忽略"
+                spec.copy(switch = "")
+            } else {
+                spec
+            }
+        }
+
         return RulePackage(
             schemaVersion = 1,
             name = name,
             packageName = packageName,
             version = version,
             minAppVersion = root.textOrNull("minAppVersion"),
-            rules = specs,
+            rules = fixed,
+            switches = switchList,
             // 签名只作来源标识：规则源对第三方开放，真正的信任是「用户信任他填的 URL」，
             // 所以这里不做密码学校验，有 signature 字段就认为它标了来源。
             signed = !root.isNull("signature"),
@@ -412,6 +439,7 @@ object RuleStore {
             cooldownMs = obj.optLong("cooldownMs", DEFAULT_COOLDOWN_MS).coerceAtLeast(0L),
             confirmMs = obj.optLong("confirmMs", 0L).coerceAtLeast(0L),
             skipGuardrails = obj.optBoolean("skipGuardrails", false),
+            switch = obj.optString("switch", ""),
             note = obj.textOrNull("note") ?: "",
         )
     }

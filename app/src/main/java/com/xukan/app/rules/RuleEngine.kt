@@ -46,6 +46,10 @@ object RuleEngine {
     private val windowCount = HashMap<String, Int>()
     private var lastThrottleLogAt = 0L
 
+    /** 开关 key → 规则包声明的默认值；编译时填充，匹配时用来判断「没存过时算开还是关」。 */
+    @Volatile
+    private var switchDefaults: Map<String, Boolean> = emptyMap()
+
     /** ruleId → (首帧文案, 首次见到的时间)，用于 confirmMs 持久确认。 */
     private val confirmSince = HashMap<String, Pair<String, Long>>()
 
@@ -78,6 +82,14 @@ object RuleEngine {
         for (rule in all) {
             if (rule.packageName != fgPkg && rule.packageName != "*") continue
             val spec = rule.spec
+
+            // 开关 0：实时判断规则开关。必须在匹配时读，不能放编译阶段 ——
+            // 编译结果有 60 秒缓存，放那里会让「切换开关」延迟一分钟才生效。
+            if (spec.switch.isNotEmpty()) {
+                val key = RuleSwitchStore.keyOf(rule.subId, spec.switch)
+                val defaultOn = switchDefaults[key] ?: true
+                if (!RuleSwitchStore.isOn(ctx, key, defaultOn)) continue
+            }
 
             // 护栏 1：列表页（首页/详情/剧场）不触发任何动作，避免误点导航
             // 抖音这类信息流 App 顶部必有「推荐/搜索」，规则显式声明 skipGuardrails 时跳过
@@ -318,6 +330,7 @@ object RuleEngine {
         if (loadedGeneration == generation && now - loadedAt < CACHE_TTL_MS) return compiled
 
         val out = ArrayList<Compiled>()
+        val defaults = HashMap<String, Boolean>()
         runCatching {
             for (sub in SubscriptionStore.load(ctx)) {
                 if (!sub.enabled) continue
@@ -328,6 +341,10 @@ object RuleEngine {
                 if (!versionAtLeast(pkg.minAppVersion)) continue
                 // 套用用户本地编辑过的判据；未改过的规则保持源里的原样
                 val overrides = RuleOverrideStore.load(ctx, sub.id)
+                // 记录开关默认值，供 match 时判断（不参与过滤，只提供默认值）
+                pkg.switches.forEach { sw ->
+                    defaults[RuleSwitchStore.keyOf(sub.id, sw.id)] = sw.defaultOn
+                }
                 pkg.rules.forEach { spec ->
                     val edited = overrides[spec.id]
                     val effective = if (edited == null) {
@@ -343,6 +360,7 @@ object RuleEngine {
             }
         }
         compiled = out
+        switchDefaults = defaults
         loadedGeneration = generation
         loadedAt = now
         if (out.isNotEmpty()) Log.d(TAG, "规则已编译: ${out.size} 条")

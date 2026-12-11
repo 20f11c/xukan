@@ -71,7 +71,31 @@ data class RuleSpec(
      * 套用会导致规则永远不触发。只在规则显式声明时跳过，红果规则不受影响。
      */
     val skipGuardrails: Boolean = false,
+    /**
+     * 用户可切换的开关分组。
+     *
+     * 规则包自己声明「这条规则属于哪个开关」，用户在 App 里按开关名切换，
+     * 不用关心具体规则。空字符串表示不可关闭（基础规则，如广告标识）。
+     *
+     * 例：抖音直播间引流属于「直播间」，默认关闭 —— 很多直播是正常内容，
+     * 由用户决定要不要划走。
+     */
+    val switch: String = "",
     val note: String = "",
+)
+
+/**
+ * 规则包声明的开关。用户看到的是 [label]，切换后影响所有 [switch] 相同的规则。
+ */
+data class RuleSwitch(
+    /** 内部标识，规则里的 `switch` 字段用它匹配。 */
+    val id: String,
+    /** 界面上显示的名字。 */
+    val label: String,
+    /** 说明这条开关控制什么。 */
+    val description: String,
+    /** 默认是否开启。 */
+    val defaultOn: Boolean,
 )
 
 /**
@@ -88,6 +112,8 @@ data class RulePackage(
     val minAppVersion: String?,
     val rules: List<RuleSpec>,
     val signed: Boolean,
+    /** 规则包声明的开关，UI 据此渲染；空表示这个包没有可切换项。 */
+    val switches: List<RuleSwitch> = emptyList(),
     val warnings: List<String> = emptyList(),
     /** 本地缓存写入时间；从磁盘读出来时由 `<subId>.meta` 补齐。 */
     val fetchedAt: Long = 0L,

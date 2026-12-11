@@ -83,6 +83,41 @@ object RuleStore {
      *
      * 失败用 [Result] 表达而不是异常，调用方据此更新 `lastError` 并继续用旧缓存。
      */
+    /**
+     * 只检查远端版本，**不落盘**。
+     *
+     * 和 [fetch] 的区别：fetch 会直接把内容写进缓存（检查即更新），
+     * 所以「有新版本」这个状态永远看不到 —— 检查完就已经是最新版了。
+     * 这个方法只回报远端有什么，由调用方决定要不要更新。
+     */
+    suspend fun checkOnly(ctx: Context, sub: RuleSubscription): Result<RemoteVersion> = runCatching {
+        val cachedVersion = runCatching { cached(ctx, sub.id)?.version }.getOrNull()
+        val candidates = candidateUrls(sub.url)
+        val results = coroutineScope {
+            candidates.map { url ->
+                async(Dispatchers.IO) {
+                    runCatching {
+                        val body = download(url, timeoutMs = SOURCE_TIMEOUT_MS)
+                        val text = apiText(body)
+                        parsePackage(text)?.let { SourceHit(text, it.version) }
+                    }.getOrNull()
+                }
+            }.awaitAll().filterNotNull()
+        }
+        if (results.isEmpty()) throw IOException("三个源都失败或超时")
+
+        val best = results.reduce { a, b ->
+            if (compareVersion(b.version, a.version) > 0) b else a
+        }
+        RemoteVersion(
+            version = best.version,
+            hasUpdate = cachedVersion == null || compareVersion(best.version, cachedVersion) > 0,
+        )
+    }
+
+    /** [checkOnly] 的结果：远端版本号 + 相对本地是否有更新。 */
+    data class RemoteVersion(val version: String, val hasUpdate: Boolean)
+
     suspend fun fetch(ctx: Context, sub: RuleSubscription): Result<RulePackage> = runCatching {
         val cachedVersion = runCatching { cached(ctx, sub.id)?.version }.getOrNull()
 

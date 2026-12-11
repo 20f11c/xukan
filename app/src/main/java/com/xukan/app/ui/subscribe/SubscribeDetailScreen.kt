@@ -55,6 +55,9 @@ fun SubscriptionDetailScreen(
     onToggle: (Boolean) -> Unit,
     onAutoUpdateChange: (Boolean) -> Unit,
     onCheckNow: () -> Unit,
+    /** 检查发现的远端新版本；非空时显示「更新到 vX」。 */
+    pendingVersion: String?,
+    onUpdate: () -> Unit,
     switchStates: Map<String, Boolean>,
     onSwitchChange: (switchId: String, on: Boolean) -> Unit,
     onViewRules: () -> Unit,
@@ -190,9 +193,19 @@ fun SubscriptionDetailScreen(
         Card {
             ListRow(
                 title = "立即检查更新",
+                subtitle = "只比对版本，不会直接覆盖当前规则",
                 value = if (checking) "检查中…" else null,
                 onClick = onCheckNow,
             )
+            if (pendingVersion != null) {
+                Divider()
+                ListRow(
+                    title = "更新到 v$pendingVersion",
+                    subtitle = "应用远端规则并覆盖本地缓存",
+                    valueTone = Tone.Ink,
+                    onClick = onUpdate,
+                )
+            }
             Divider()
             ListRow(
                 title = "查看 / 编辑规则",

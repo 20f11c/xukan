@@ -167,6 +167,8 @@ private fun RootApp(initialExtra: String?) {
     }
 
     var checkingAll by remember { mutableStateOf(false) }
+    /** subId → 远端新版本。检查只填这里，用户点更新才落盘。 */
+    var pendingUpdates by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var checkingOne by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
     var editingSubId by remember { mutableStateOf<String?>(null) }
@@ -269,10 +271,22 @@ private fun RootApp(initialExtra: String?) {
                     ?: if (sub.id == RuleStore.OFFICIAL_ID) RuleStore.builtIn(ctx) else null)
             }
         }
-        val stale = seeded.filter { it.enabled && it.autoUpdate && packages[it.id] == null }
-        if (stale.isNotEmpty()) {
-            val updated = stale.map { refresh(it) }
+        // 完全没有缓存的（首次安装 / 新加的源）必须拉一次，否则规则是空的。
+        // 已有缓存的只做静默检查，发现新版留给用户在列表里手动更新 —— 不在启动时偷偷改行为。
+        val empty = seeded.filter { it.enabled && packages[it.id] == null }
+        if (empty.isNotEmpty()) {
+            val updated = empty.map { refresh(it) }
             persist(seeded.map { s -> updated.firstOrNull { it.id == s.id } ?: s })
+        }
+        val checkable = seeded.filter { it.enabled && it.autoUpdate && packages[it.id] != null }
+        if (checkable.isNotEmpty()) {
+            val found = HashMap<String, String>()
+            for (sub in checkable) {
+                RuleStore.checkOnly(ctx, sub).onSuccess { remote ->
+                    if (remote.hasUpdate) found[sub.id] = remote.version
+                }
+            }
+            if (found.isNotEmpty()) pendingUpdates = found
         }
     }
 
@@ -349,14 +363,36 @@ private fun RootApp(initialExtra: String?) {
             route == ROUTE_SOURCES -> SubscribeScreen(
                 subscriptions = subscriptions,
                 checking = checkingAll,
+                pendingUpdates = pendingUpdates,
+                // 「全部检查」只报告，不落盘：有更新的源会在行内出现「更新到 vX」
                 onRefreshAll = {
                     checkingAll = true
                     scope.launch {
-                        var list = subscriptions
-                        list = list.map { refresh(it) }
-                        persist(list)
+                        val found = HashMap<String, String>()
+                        for (sub in subscriptions) {
+                            if (!sub.enabled) continue
+                            RuleStore.checkOnly(ctx, sub).onSuccess { remote ->
+                                if (remote.hasUpdate) found[sub.id] = remote.version
+                            }
+                        }
+                        pendingUpdates = found
+                        // 只更新时间戳，不动版本
+                        persist(
+                            subscriptions.map {
+                                if (it.enabled) it.copy(lastCheckedAt = System.currentTimeMillis()) else it
+                            },
+                        )
                         checkingAll = false
-                        statsTick++
+                        if (found.isEmpty()) toast(ctx, "全部已是最新")
+                    }
+                },
+                // 用户点「更新到 vX」：这时才真正拉取并落盘
+                onUpdate = { sub ->
+                    scope.launch {
+                        val updated = refresh(sub)
+                        persist(subscriptions.map { if (it.id == sub.id) updated else it })
+                        pendingUpdates = pendingUpdates - sub.id
+                        toast(ctx, "已更新到 v${updated.version ?: "?"}")
                     }
                 },
                 onAdd = {
@@ -554,16 +590,41 @@ private fun RootApp(initialExtra: String?) {
                             RuleSwitchStore.setOn(ctx, RuleSwitchStore.keyOf(sub.id, switchId), on)
                             switchVersion++
                         },
+                        pendingVersion = pendingUpdates[sub.id],
+                        // 详情页检查同样只报告；更新走下面的 onUpdate
                         onCheckNow = {
                             checkingOne = true
                             scope.launch {
-                                val updated = refresh(sub)
-                                persist(
-                                    subscriptions.map {
-                                        if (it.id == sub.id) updated else it
+                                RuleStore.checkOnly(ctx, sub).fold(
+                                    onSuccess = { remote ->
+                                        if (remote.hasUpdate) {
+                                            pendingUpdates = pendingUpdates + (sub.id to remote.version)
+                                            toast(ctx, "有新版本 v${remote.version}")
+                                        } else {
+                                            pendingUpdates = pendingUpdates - sub.id
+                                            toast(ctx, "已是最新")
+                                        }
+                                        persist(
+                                            subscriptions.map {
+                                                if (it.id == sub.id) {
+                                                    it.copy(lastCheckedAt = System.currentTimeMillis())
+                                                } else it
+                                            },
+                                        )
+                                    },
+                                    onFailure = { e ->
+                                        toast(ctx, e.message ?: "检查失败")
                                     },
                                 )
                                 checkingOne = false
+                            }
+                        },
+                        onUpdate = {
+                            scope.launch {
+                                val updated = refresh(sub)
+                                persist(subscriptions.map { if (it.id == sub.id) updated else it })
+                                pendingUpdates = pendingUpdates - sub.id
+                                toast(ctx, "已更新到 v${updated.version ?: "?"}")
                             }
                         },
                         onViewRules = { push(RULES_PREFIX + sub.id) },

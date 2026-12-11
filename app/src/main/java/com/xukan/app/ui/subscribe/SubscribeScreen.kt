@@ -55,6 +55,8 @@ import com.xukan.app.util.relativeTime
 fun SubscribeScreen(
     subscriptions: List<RuleSubscription>,
     checking: Boolean,
+    /** subId → 远端新版本号。检查发现更新时填充，更新后清空。 */
+    pendingUpdates: Map<String, String>,
     lastCheckedText: String,
     onRefreshAll: () -> Unit,
     onAdd: () -> Unit,
@@ -62,6 +64,7 @@ fun SubscribeScreen(
     onToggle: (RuleSubscription, Boolean) -> Unit,
     onOpen: (RuleSubscription) -> Unit,
     onRetry: (RuleSubscription) -> Unit,
+    onUpdate: (RuleSubscription) -> Unit,
     bottomInset: Dp,
 ) {
     val p = LocalPalette.current
@@ -117,9 +120,11 @@ fun SubscribeScreen(
                     if (index > 0) Divider()
                     SourceRow(
                         sub = sub,
+                        pendingVersion = pendingUpdates[sub.id],
                         onToggle = { onToggle(sub, it) },
                         onOpen = { onOpen(sub) },
                         onRetry = { onRetry(sub) },
+                        onUpdate = { onUpdate(sub) },
                     )
                 }
             }
@@ -139,9 +144,11 @@ fun SubscribeScreen(
 @Composable
 private fun SourceRow(
     sub: RuleSubscription,
+    pendingVersion: String?,
     onToggle: (Boolean) -> Unit,
     onOpen: () -> Unit,
     onRetry: () -> Unit,
+    onUpdate: () -> Unit,
 ) {
     val p = LocalPalette.current
     val feedback = rememberTapFeedback()
@@ -193,6 +200,22 @@ private fun SourceRow(
                             .clickable(role = Role.Button) {
                                 feedback.tap()
                                 onRetry()
+                            }
+                            .padding(horizontal = AppSpace.s, vertical = 2.dp),
+                    )
+                }
+                // 检查发现新版：只在检查后、更新前出现。检查不落盘，用户点这里才真正更新。
+                if (pendingVersion != null) {
+                    Spacer(Modifier.width(AppSpace.s))
+                    Text(
+                        text = "更新到 v$pendingVersion",
+                        style = AppType.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = p.tintText,
+                        modifier = Modifier
+                            .clip(RetryShape)
+                            .clickable(role = Role.Button) {
+                                feedback.tap()
+                                onUpdate()
                             }
                             .padding(horizontal = AppSpace.s, vertical = 2.dp),
                     )

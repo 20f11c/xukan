@@ -476,7 +476,9 @@ private fun RootApp(initialExtra: String?) {
                     }
                 },
                 checkingUpdate = checkingUpdate,
-                versionName = BuildConfig.VERSION_NAME,
+                versionName = runCatching {
+                    ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+                }.getOrNull() ?: BuildConfig.VERSION_NAME,
                 adaptedApps = adaptedApps,
                 onOpenReward = { showReward = true },
                 developer = "@20f11c",

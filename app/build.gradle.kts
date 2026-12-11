@@ -25,12 +25,14 @@ plugins {
 val RELEASE_VERSION_NAME = "1.0.22"
 val RELEASE_VERSION_CODE = 23
 /**
- * 调试版版本名：就是 defaultConfig.versionName + versionNameSuffix 拼出来的结果，
- * 与 PackageManager / 更新器读到的一致。改调试版版本时同步改这里和 suffix。
- * 用点号分隔（不用 - 和括号），让更新器的版本解析正则也能完整读取。
+ * 调试版版本线：干净的点分版本号，不带 debug 字样。
+ *
+ * 正式版与调试版用不同签名、不同包名（com.xukan.app / com.xukan.app.debug），
+ * 装在一起不会冲突，所以版本号不需要靠 -debug 后缀区分 —— 那样只会让
+ * 设置页和更新提示里的版本号又长又难看。两条线各自独立递增即可。
  */
-val DEBUG_VERSION_NAME = "1.0.22.debug25"
-val DEBUG_VERSION_CODE = 25
+val DEBUG_VERSION_NAME = "1.0.23"
+val DEBUG_VERSION_CODE = 26
 
 /**
  * 正式版签名配置。凭据放 `keystore.properties`（已 gitignore，**必须自行备份**：
@@ -57,18 +59,19 @@ android {
     }
 
     /**
-     * debug 版使用独立的版本线：每次改代码就 +1，和正式版解耦。
+     * debug 版使用独立的版本线（干净版本号，不带 debug 后缀）。
      *
-     * 只覆盖 APK output 的 versionCode；versionName 走 buildTypes.debug 里的
-     * versionNameSuffix（由 CI 注入 DEBUG_VERSION_NAME）。这样 BuildConfig 和
-     * PackageManager 读到的版本号都是调试版自己的。
+     * 直接覆盖 APK output 的 versionName / versionCode 为 DEBUG_*。
+     * 因为包名和签名都与正式版不同，两者可以共存，不需要后缀区分。
      */
     applicationVariants.configureEach {
         if (buildType.name == "debug") {
             outputs.configureEach {
                 @Suppress("DEPRECATION")
-                (this as? com.android.build.gradle.internal.api.ApkVariantOutputImpl)
-                    ?.versionCodeOverride = DEBUG_VERSION_CODE
+                (this as? com.android.build.gradle.internal.api.ApkVariantOutputImpl)?.apply {
+                    versionNameOverride = DEBUG_VERSION_NAME
+                    versionCodeOverride = DEBUG_VERSION_CODE
+                }
             }
         }
     }
@@ -119,10 +122,8 @@ android {
             // 与正式版彻底分开：包名和名字都带后缀，两个版本可以同时装在手机上，
             // 无障碍设置里也能一眼分清哪个是哪个。
             applicationIdSuffix = ".debug"
-            // 调试版单独一条版本线：用后缀和 versionCode override 与正式版区分。
-            // 完整版本名 = RELEASE_VERSION_NAME + 本后缀，例如 "1.0.22.debug24"，
-            // 与 DEBUG_VERSION_NAME 保持一致（更新器 body 与 APK 读到同一个值）。
-            versionNameSuffix = ".debug$DEBUG_VERSION_CODE"
+            // 版本号不带 debug 后缀：版本线由上方 applicationVariants 的
+            // versionNameOverride 覆盖为 DEBUG_VERSION_NAME（干净的点分版本号）。
             // CI 上换成固定签名，新包可以直接覆盖旧包
             signingConfigs.findByName("ci")?.let { signingConfig = it }
         }

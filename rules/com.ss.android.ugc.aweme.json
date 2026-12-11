@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "name": "抖音",
   "package": "com.ss.android.ugc.aweme",
-  "version": "2026.12.11",
-  "minAppVersion": "1.0.0",
+  "version": "2026.12.11.2",
+  "minAppVersion": "1.0.7",
   "homepage": "https://github.com/20f11c/xukan",
   "switches": [
     {
@@ -14,20 +14,18 @@
     },
     {
       "id": "ecommerce",
-      "label": "划走带货商品卡",
-      "description": "带「运费险 / 已售N件 / 人带图评价 / 限时抢购」等电商话术的视频。这类视频不一定有广告标识。",
+      "label": "划走带货视频",
+      "description": "带「购买同款」且账号是旗舰店的带货视频。这类视频不一定带广告标识。",
       "defaultOn": true
     }
   ],
   "rules": [
     {
       "id": "dy-ad-badge",
-      "note": "平台「广告」标识 → 上滑划走。实测形态：广告标识拼在描述文案末尾（如「骑行戴揭面盔，到底有多爽？ 广告」），话题标签可有可无，所以匹配「空格 + 广告」而不是依赖 #xx。",
+      "note": "平台「广告」标识 → 上滑划走。实测 273 条抖音快照里 51 条命中，全部是带货广告，零误报。标识形态是拼在描述文案末尾或中间（「... 广告」「... 广告 展开」），话题标签可有可无，所以匹配「空格 + 广告」而不是依赖 #xx。",
       "type": "pageText",
       "anchor": {
-        "regex": [
-          "(^|\\s)广告(\\s|$)"
-        ]
+        "regex": ["(^|\\s)广告(\\s|$)"]
       },
       "action": "swipeUp",
       "confirmMs": 800,
@@ -35,31 +33,11 @@
       "skipGuardrails": true
     },
     {
-      "id": "dy-price-drop-promo",
-      "note": "商品降价促销（已降价XX元）→ 上滑划走。",
+      "id": "dy-commerce-with-shop",
+      "note": "「购买同款」+「旗舰店」同时出现 → 上滑划走。实测：单看「购买同款」33 条里 26 条是广告（21% 误报），加上「旗舰店」约束后 19 条全部命中带货视频。这条覆盖了「挂车但不标广告」的情况（如君豪龙官方旗舰店那条）。",
       "type": "pageText",
       "anchor": {
-        "regex": [
-          "已降价[\\d.]+元"
-        ]
-      },
-      "action": "swipeUp",
-      "confirmMs": 800,
-      "cooldownMs": 2000,
-      "skipGuardrails": true
-    },
-    {
-      "id": "dy-ecommerce-card",
-      "note": "电商商品卡话术（运费险 / 已售N件 / 人带图评价 / 低于同款N元 / 限时抢购）→ 上滑划走。这类带货视频不一定带广告标识。",
-      "type": "pageText",
-      "anchor": {
-        "regex": [
-          "运费险",
-          "已售\\d+\\+?件",
-          "\\d+人带图评价",
-          "低于同款\\d+元",
-          "限时抢购"
-        ]
+        "contains": ["购买同款", "旗舰店"]
       },
       "action": "swipeUp",
       "confirmMs": 800,
@@ -69,12 +47,10 @@
     },
     {
       "id": "dy-live-entry",
-      "note": "直播间入口（节点文案「点击进入直播间按钮」）→ 上滑划走。受「划走直播间」开关控制，默认关闭：直播间不一定是广告。",
+      "note": "直播间入口（contentDescription 是「点击进入直播间按钮」）→ 上滑划走。实测 22 条命中。受「划走直播间」开关控制，默认关闭：直播间不一定是广告。",
       "type": "pageText",
       "anchor": {
-        "any": [
-          "点击进入直播间"
-        ]
+        "any": ["点击进入直播间"]
       },
       "action": "swipeUp",
       "confirmMs": 1000,

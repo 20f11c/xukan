@@ -55,6 +55,8 @@ fun SubscriptionDetailScreen(
     onToggle: (Boolean) -> Unit,
     onAutoUpdateChange: (Boolean) -> Unit,
     onCheckNow: () -> Unit,
+    switchStates: Map<String, Boolean>,
+    onSwitchChange: (switchId: String, on: Boolean) -> Unit,
     onViewRules: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
@@ -145,6 +147,24 @@ fun SubscriptionDetailScreen(
         if (pkg != null && pkg.warnings.isNotEmpty()) {
             Spacer(Modifier.height(AppSpace.m))
             Notice(text = pkg.warnings.joinToString("\n") { "· $it" }, tone = Tone.Danger)
+        }
+
+        // 功能开关放详情页顶层：这是日常要切的东西，
+        // 藏在「查看/编辑规则」里要点两层，不合适。
+        val switches = pkg?.switches.orEmpty()
+        if (switches.isNotEmpty()) {
+            SectionLabel("功能开关")
+            Card {
+                switches.forEachIndexed { index, sw ->
+                    if (index > 0) Divider()
+                    SwitchRow(
+                        title = sw.label,
+                        subtitle = sw.description.ifBlank { null },
+                        checked = switchStates[sw.id] ?: sw.defaultOn,
+                        onCheckedChange = { on -> onSwitchChange(sw.id, on) },
+                    )
+                }
+            }
         }
 
         SectionLabel("设置")

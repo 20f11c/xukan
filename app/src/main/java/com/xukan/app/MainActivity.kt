@@ -462,22 +462,10 @@ private fun RootApp(initialExtra: String?) {
                     val overrides = remember(sub.id, ruleOverridesVersion) {
                         RuleOverrideStore.load(ctx, sub.id)
                     }
-                    val pkgNow = packages[sub.id]
-                    val switchStates = remember(sub.id, switchVersion, pkgNow) {
-                        pkgNow?.switches?.associate { it.id to RuleSwitchStore.isOn(
-                            ctx, RuleSwitchStore.keyOf(sub.id, it.id), it.defaultOn
-                        ) } ?: emptyMap()
-                    }
                     RulesScreen(
                         subName = sub.name,
-                        pkg = pkgNow,
+                        pkg = packages[sub.id],
                         overrides = overrides,
-                        switchStates = switchStates,
-                        onSwitchChange = { switchId, on ->
-                            RuleSwitchStore.setOn(ctx, RuleSwitchStore.keyOf(sub.id, switchId), on)
-                            switchVersion++
-                            toast(ctx, if (on) "已开启" else "已关闭")
-                        },
                         onBack = { pop() },
                         onSave = { ruleId, anyWords, regexWords ->
                             val next = overrides.toMutableMap().apply {
@@ -556,6 +544,15 @@ private fun RootApp(initialExtra: String?) {
                                     if (it.id == sub.id) it.copy(autoUpdate = on) else it
                                 },
                             )
+                        },
+                        switchStates = remember(sub.id, switchVersion, packages[sub.id]) {
+                            packages[sub.id]?.switches?.associate { it.id to RuleSwitchStore.isOn(
+                                ctx, RuleSwitchStore.keyOf(sub.id, it.id), it.defaultOn
+                            ) } ?: emptyMap()
+                        },
+                        onSwitchChange = { switchId, on ->
+                            RuleSwitchStore.setOn(ctx, RuleSwitchStore.keyOf(sub.id, switchId), on)
+                            switchVersion++
                         },
                         onCheckNow = {
                             checkingOne = true

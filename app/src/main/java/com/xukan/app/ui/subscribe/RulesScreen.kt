@@ -30,7 +30,6 @@ import com.xukan.app.ui.kit.PrimaryButton
 import com.xukan.app.ui.kit.Screen
 import com.xukan.app.ui.kit.SecondaryButton
 import com.xukan.app.ui.kit.SectionLabel
-import com.xukan.app.ui.kit.SwitchRow
 import com.xukan.app.ui.theme.AppSpace
 import com.xukan.app.ui.theme.AppType
 import com.xukan.app.ui.theme.LocalPalette
@@ -46,8 +45,6 @@ fun RulesScreen(
     subName: String,
     pkg: RulePackage?,
     overrides: Map<String, RuleOverrideStore.Override>,
-    switchStates: Map<String, Boolean>,
-    onSwitchChange: (switchId: String, on: Boolean) -> Unit,
     onBack: () -> Unit,
     onSave: (ruleId: String, anyWords: List<String>, regexWords: List<String>) -> Unit,
     onResetAll: () -> Unit,
@@ -80,21 +77,6 @@ fun RulesScreen(
                         text = "适配 ${pkg.packageName} · ${pkg.rules.size} 条规则",
                         style = AppType.caption,
                         color = LocalPalette.current.inkMuted,
-                    )
-                }
-            }
-        }
-
-        if (pkg.switches.isNotEmpty()) {
-            SectionLabel("开关")
-            Card {
-                pkg.switches.forEachIndexed { index, sw ->
-                    if (index > 0) Divider()
-                    SwitchRow(
-                        title = sw.label,
-                        subtitle = sw.description.ifBlank { null },
-                        checked = switchStates[sw.id] ?: sw.defaultOn,
-                        onCheckedChange = { on -> onSwitchChange(sw.id, on) },
                     )
                 }
             }

@@ -354,6 +354,10 @@ object RuleStore {
         val name = root.textOrNull("name") ?: return null
         val packageName = root.textOrNull("package") ?: return null
         val version = root.textOrNull("version") ?: return null
+        // 版本号约定用点分数字（推荐日期形式 2026.12.11）。
+        // 不合规只记警告、不拒收整包 —— 第三方源写 v1.0 之类的很常见，
+        // 为此让整个规则包失效太严格；比较时按数字段处理即可。
+        val versionOk = version.matches(Regex("""\d+(\.\d+)*"""))
         val rules = root.optJSONArray("rules") ?: return null
         if (rules.length() > MAX_RULES) return null
 
@@ -373,6 +377,7 @@ object RuleStore {
         }
 
         val warnings = ArrayList<String>()
+        if (!versionOk) warnings += "version \"$version\" 不是点分数字，建议用 2026.12.11 这类格式"
         val specs = ArrayList<RuleSpec>(rules.length())
         for (i in 0 until rules.length()) {
             val obj = rules.optJSONObject(i)

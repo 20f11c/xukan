@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "抖音",
   "package": "com.ss.android.ugc.aweme",
-  "version": "1.4.0",
+  "version": "2026.12.11",
   "minAppVersion": "1.0.0",
   "homepage": "https://github.com/20f11c/xukan",
   "switches": [
@@ -25,7 +25,9 @@
       "note": "平台「广告」标识 → 上滑划走。实测形态：广告标识拼在描述文案末尾（如「骑行戴揭面盔，到底有多爽？ 广告」），话题标签可有可无，所以匹配「空格 + 广告」而不是依赖 #xx。",
       "type": "pageText",
       "anchor": {
-        "regex": ["(^|\\s)广告(\\s|$)"]
+        "regex": [
+          "(^|\\s)广告(\\s|$)"
+        ]
       },
       "action": "swipeUp",
       "confirmMs": 800,
@@ -37,7 +39,9 @@
       "note": "商品降价促销（已降价XX元）→ 上滑划走。",
       "type": "pageText",
       "anchor": {
-        "regex": ["已降价[\\d.]+元"]
+        "regex": [
+          "已降价[\\d.]+元"
+        ]
       },
       "action": "swipeUp",
       "confirmMs": 800,
@@ -68,7 +72,9 @@
       "note": "直播间入口（节点文案「点击进入直播间按钮」）→ 上滑划走。受「划走直播间」开关控制，默认关闭：直播间不一定是广告。",
       "type": "pageText",
       "anchor": {
-        "any": ["点击进入直播间"]
+        "any": [
+          "点击进入直播间"
+        ]
       },
       "action": "swipeUp",
       "confirmMs": 1000,

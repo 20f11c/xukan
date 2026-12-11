@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
@@ -148,15 +147,6 @@ fun SettingsScreen(
             ListRow(
                 title = "赞赏支持",
                 subtitle = "请作者喝杯咖啡",
-                showChevron = false,
-                trailing = {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = "赞赏",
-                        tint = LocalPalette.current.tint,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
                 onClick = onOpenReward,
             )
             Divider()
@@ -169,6 +159,14 @@ fun SettingsScreen(
             ListRow(
                 title = "项目地址",
                 subtitle = "github.com/20f11c/xukan",
+                showChevron = false,
+                trailing = {
+                    Text(
+                        text = "Star",
+                        style = AppType.row,
+                        color = LocalPalette.current.tint,
+                    )
+                },
                 onClick = onOpenRepository,
             )
             Divider()
@@ -240,11 +238,14 @@ private fun AdaptedAppRow(app: AdaptedApp) {
             )
         }
         Spacer(Modifier.width(AppSpace.s))
-        Icon(
-            imageVector = Icons.Filled.Star,
-            contentDescription = "项目地址",
-            tint = if (app.homepage.isNullOrBlank()) p.inkMuted else p.tint,
-            modifier = Modifier.size(20.dp),
+        Text(
+            text = app.homepage
+                ?.removePrefix("https://")
+                ?.removePrefix("http://")
+                ?: "—",
+            style = AppType.note,
+            color = if (app.homepage.isNullOrBlank()) p.inkMuted else p.tint,
+            maxLines = 1,
         )
     }
 }

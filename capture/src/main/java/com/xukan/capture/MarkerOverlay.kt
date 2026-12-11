@@ -42,7 +42,7 @@ private val BAD = 0xFFFF6B6B.toInt()
  * 回 App 会切走前台，目标应用的界面已经不在了，抓不到当时的节点树。
  * 悬浮窗常驻，点的时候目标应用还在前台，数据最准确。
  *
- * 交互（1.3.1 加的，都是「不用盯着看」也能感知的反馈）：
+ * 交互（1.3.1 加的，1.3.2 修了尺寸，都是「不用盯着看」也能感知的反馈）：
  * - 按下：缩一下 + 轻震
  * - 抓取中：边框有一圈光绕圈跑 + 提示文字变化。抓取在直播间里可能要几百毫秒，
  *   没有这个圈用户会以为没点上，于是连点
@@ -222,6 +222,17 @@ object MarkerOverlay {
 
         return runCatching {
             manager.addView(pill, layout)
+            // 看门狗：万一哪天又量出个铺满屏幕的窗口（会挡死一切点击），
+            // 立刻自己收掉，别把用户困在屏幕上。
+            pill.post {
+                val dm = pill.resources.displayMetrics
+                if (pill.width > dm.widthPixels * 0.7f || pill.height > dm.heightPixels * 0.5f) {
+                    hide()
+                    Toast.makeText(
+                        pill.context, "悬浮条尺寸异常，已自动关闭", Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
             true
         }.getOrElse {
             root = null
@@ -361,6 +372,7 @@ object MarkerOverlay {
                 Color.argb(0x99, Color.red(c), Color.green(c), Color.blue(c)),
             )
         }
+        v.invalidate()
     }
 
     // ------------------------------------------------------------ 自绘控件
@@ -390,6 +402,18 @@ object MarkerOverlay {
         init {
             isClickable = false
             isFocusable = false
+        }
+
+        /**
+         * **必须自报 0×0**。
+         *
+         * 它是 MATCH_PARENT 塞进 WRAP_CONTENT 的 FrameLayout 里的自绘层。
+         * 不重写 onMeasure 时，View 的默认实现 getDefaultSize() 在 AT_MOST 下
+         * 直接返回「可用最大值」—— 于是这一层被测成整块屏幕，父容器跟着变成
+         * 铺满屏幕的深色面板，把所有点击都吃掉。1.3.1 实测踩过。
+         */
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            setMeasuredDimension(0, 0)
         }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

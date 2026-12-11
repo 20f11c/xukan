@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -174,9 +173,7 @@ object Updater {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !ctx.packageManager.canResolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-        ) {
+        if (intent.resolveActivity(ctx.packageManager) == null) {
             Toast.makeText(ctx, "没有可用的安装器", Toast.LENGTH_SHORT).show()
             return
         }

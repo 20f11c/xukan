@@ -24,7 +24,12 @@ plugins {
  */
 val RELEASE_VERSION_NAME = "1.0.22"
 val RELEASE_VERSION_CODE = 23
-val DEBUG_VERSION_NAME = "1.0.23"
+/**
+ * 调试版版本名：就是 defaultConfig.versionName + versionNameSuffix 拼出来的结果，
+ * 与 PackageManager / 更新器读到的一致。改调试版版本时同步改这里和 suffix。
+ * 用点号分隔（不用 - 和括号），让更新器的版本解析正则也能完整读取。
+ */
+val DEBUG_VERSION_NAME = "1.0.22.debug24"
 val DEBUG_VERSION_CODE = 24
 
 /**
@@ -114,9 +119,10 @@ android {
             // 与正式版彻底分开：包名和名字都带后缀，两个版本可以同时装在手机上，
             // 无障碍设置里也能一眼分清哪个是哪个。
             applicationIdSuffix = ".debug"
-            // 调试版单独一条版本线：用 -debug 后缀和 versionCode override 与正式版区分。
-            // 完整版本名 = RELEASE_VERSION_NAME + 本后缀，例如 "1.0.22-debug.d24"。
-            versionNameSuffix = "-debug.d$DEBUG_VERSION_CODE"
+            // 调试版单独一条版本线：用后缀和 versionCode override 与正式版区分。
+            // 完整版本名 = RELEASE_VERSION_NAME + 本后缀，例如 "1.0.22.debug24"，
+            // 与 DEBUG_VERSION_NAME 保持一致（更新器 body 与 APK 读到同一个值）。
+            versionNameSuffix = ".debug$DEBUG_VERSION_CODE"
             // CI 上换成固定签名，新包可以直接覆盖旧包
             signingConfigs.findByName("ci")?.let { signingConfig = it }
         }

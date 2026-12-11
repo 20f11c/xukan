@@ -29,7 +29,8 @@ import java.io.OutputStream
  */
 object Jsonl {
 
-    private const val REL = "${Environment.DIRECTORY_DOWNLOADS}/DSH-Go/capture"
+    // 不能用 const：Environment.DIRECTORY_DOWNLOADS 是 Java 常量，Kotlin 不认
+    private val REL = "${Environment.DIRECTORY_DOWNLOADS}/DSH-Go/capture"
 
     /** 文件名 → 已打开的追加流。 */
     private val streams = HashMap<String, OutputStream>()

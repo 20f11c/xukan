@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "name": "抖音",
+  "package": "com.ss.android.ugc.aweme",
+  "version": "2026.12.11.3",
+  "minAppVersion": "1.0.7",
+  "homepage": "https://github.com/20f11c/xukan",
+  "switches": [
+    {
+      "id": "live",
+      "label": "划走直播推荐",
+      "description": "信息流里的直播推荐卡（带「直播中」「讲解中丨」）。2026-12-11 复核：人工标记的 19 屏广告里 16 屏是这种直播卡，误伤为零，所以默认打开。你自己点进直播间看的时候会被立刻划走——要保留就关掉这个开关。",
+      "defaultOn": true
+    },
+    {
+      "id": "ecommerce",
+      "label": "划走带货视频",
+      "description": "挂车、带成交凭证（已售 / 评价 / 店铺回头客）或平台「广告」标识的带货视频。这类视频经常不标「广告」。",
+      "defaultOn": true
+    }
+  ],
+  "rules": [
+    {
+      "id": "dy-ad-badge",
+      "note": "平台「广告」标识 → 上滑划走。2026-12-11 用 100 屏（其中 19 屏人工标记为广告）复核：8 屏命中，全部是带货广告；另有 6 屏未标注但也带标识，逐条看同样是广告。标识拼在描述文案末尾或中间（「... 广告」「... 广告 展开」），话题标签可有可无，所以匹配「空格 + 广告」而不是依赖 #xx。",
+      "type": "pageText",
+      "anchor": {
+        "regex": [
+          "(^|\\s)广告(\\s|$)"
+        ]
+      },
+      "action": "swipeUp",
+      "confirmMs": 800,
+      "cooldownMs": 2000,
+      "skipGuardrails": true
+    },
+    {
+      "id": "dy-commerce",
+      "note": "「购买同款」→ 上滑划走。实测 8/19 广告屏命中；未标注屏里有 7 屏命中，逐条核对都是带货广告（用户没点标记而已）。以前要求「购买同款 + 旗舰店」，是因为旧样本里单看它 21% 误报——那批误报其实来自屏幕下方预加载的下一张带货卡；现在采集和识别都只算可见节点，这条约束可以放开。",
+      "type": "pageText",
+      "anchor": {
+        "contains": [
+          "购买同款"
+        ]
+      },
+      "action": "swipeUp",
+      "confirmMs": 800,
+      "cooldownMs": 2500,
+      "skipGuardrails": true,
+      "switch": "ecommerce"
+    },
+    {
+      "id": "dy-ecom-proof",
+      "note": "成交凭证：已售 N / 评价 N / 超千人买过 / 店铺回头客 / 近 N 天 N 人搜过 → 上滑划走。这些字样只出现在带货卡上，专门补「不标广告、也没有购买同款」的带货视频。实测 9/19 广告屏命中，未标注屏 3/81 命中且都是广告。",
+      "type": "pageText",
+      "anchor": {
+        "regex": [
+          "已售\\s*\\d",
+          "评价\\s*\\d",
+          "超千人买过",
+          "店铺回头客",
+          "\\d+\\s*万?\\s*人搜过"
+        ]
+      },
+      "action": "swipeUp",
+      "confirmMs": 800,
+      "cooldownMs": 2500,
+      "skipGuardrails": true,
+      "switch": "ecommerce"
+    },
+    {
+      "id": "dy-shop-tag",
+      "note": "商品卡角标「购物视频同款…」→ 上滑划走。命中不多（1/19）但零误报，作为成交凭证的补充，覆盖挂了商品的普通视频。",
+      "type": "pageText",
+      "anchor": {
+        "contains": [
+          "购物视频同款"
+        ]
+      },
+      "action": "swipeUp",
+      "confirmMs": 800,
+      "cooldownMs": 2500,
+      "skipGuardrails": true,
+      "switch": "ecommerce"
+    },
+    {
+      "id": "dy-live-card",
+      "note": "直播推荐卡的「直播中」标识 → 上滑划走。**本次最大的新特征**：实测 16/19 广告屏命中（84%）；未标注屏 5/81 命中的逐条看过也都是直播带货卡。直播卡通常不带「广告」标识，而旧规则只认「点击进入直播间」——那个词在 22% 的普通视频屏上也会出现（开评论面板时），既漏报又误报，已删掉换成这条。",
+      "type": "pageText",
+      "anchor": {
+        "regex": [
+          "直播中"
+        ]
+      },
+      "action": "swipeUp",
+      "confirmMs": 1000,
+      "cooldownMs": 3000,
+      "skipGuardrails": true,
+      "switch": "live"
+    },
+    {
+      "id": "dy-live-selling",
+      "note": "直播带货卡的商品讲解条「讲解中 丨」「最近讲解 丨」「查看直播丨」→ 上滑划走。实测 7/19 广告屏命中，未标注屏 2/81，带这个条的都是带货直播卡。",
+      "type": "pageText",
+      "anchor": {
+        "regex": [
+          "(最近讲解|讲解中)\\s*丨",
+          "查看直播丨"
+        ]
+      },
+      "action": "swipeUp",
+      "confirmMs": 1000,
+      "cooldownMs": 3000,
+      "skipGuardrails": true,
+      "switch": "live"
+    }
+  ]
+}

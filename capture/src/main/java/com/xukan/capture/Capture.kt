@@ -26,6 +26,9 @@ object Capture {
 
     private const val DIR = "capture"
 
+    /** 同一毫秒内多次抓取时用来区分 id。 */
+    private var seq = 0
+
     /** 一个节点精简后的字段。层级用 depth 表示，不用嵌套 —— 扁平更好 grep。 */
     private fun nodeToJson(node: AccessibilityNodeInfo, depth: Int): JSONObject? {
         val rect = Rect()
@@ -65,7 +68,7 @@ object Capture {
     /**
      * 抓一次快照并落盘。
      *
-     * @return 写入的节点数；0 表示没有可用内容（不写文件）
+     * @return 写入的快照 id；null 表示没有可用内容（不写文件）
      */
     fun snapshot(
         ctx: Context,
@@ -73,15 +76,18 @@ object Capture {
         fgPkg: String,
         frameW: Int,
         frameH: Int,
-    ): Int {
+    ): String? {
         val nodes = ArrayList<JSONObject>(256)
         for (root in roots) {
             walk(root, 0, nodes)
         }
-        if (nodes.isEmpty()) return 0
+        if (nodes.isEmpty()) return null
 
         val now = System.currentTimeMillis()
+        // 唯一 id：标记文件靠它关联到具体快照
+        val id = "s" + now.toString(36) + "-" + (seq++)
         val obj = JSONObject().apply {
+            put("id", id)
             put("ts", now)
             put("pkg", fgPkg)
             put("w", frameW)
@@ -93,8 +99,8 @@ object Capture {
         return runCatching {
             val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
             appendToPublic(ctx, "nodes-$day.jsonl", obj.toString() + "\n")
-            nodes.size
-        }.getOrDefault(0)
+            id
+        }.getOrNull()
     }
 
     /**

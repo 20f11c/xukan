@@ -64,6 +64,9 @@ private fun CaptureApp() {
     var lines by remember { mutableIntStateOf(0) }
     var bytes by remember { mutableLongStateOf(0L) }
     var lastPkg by remember { mutableStateOf("") }
+    var briefs by remember { mutableStateOf<List<Snapshots.Brief>>(emptyList()) }
+    var labels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var reload by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -73,7 +76,9 @@ private fun CaptureApp() {
             val (l, b) = Capture.stats(ctx)
             lines = l
             bytes = b
-            delay(1000)
+            briefs = Snapshots.recent(ctx, limit = 40)
+            labels = Labels.load(ctx)
+            delay(2000)
         }
     }
 
@@ -151,6 +156,40 @@ private fun CaptureApp() {
                 StatRow("本次已抓", "$count 次")
                 StatRow("今日文件", "$lines 条快照 · ${formatBytes(bytes)}")
                 if (lastPkg.isNotEmpty()) StatRow("最近应用", lastPkg)
+                val (adN, notN, _) = Labels.stats(ctx)
+                StatRow("已标注", "广告 $adN · 非广告 $notN")
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // —— 人工标注 ——
+            // 思路：先有标注，再找特征。看着内容点，比猜关键词可靠得多。
+            Text("人工标注", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "刷到广告时回来标记一条。标注数据用来反推「广告快照有什么共同点」。",
+                fontSize = 12.sp,
+                color = Color(0xFF6A6A70),
+            )
+            Spacer(Modifier.height(12.dp))
+
+            if (briefs.isEmpty()) {
+                Card {
+                    Text("还没有快照。开启无障碍后刷一会儿目标应用。", fontSize = 13.sp, color = Color(0xFF6A6A70))
+                }
+            } else {
+                briefs.forEach { b ->
+                    val mark = labels[b.id]
+                    if (mark != null) return@forEach  // 已标注的不再显示，列表越来越短
+                    BriefCard(
+                        brief = b,
+                        onMark = { label ->
+                            Labels.mark(ctx, b.id, label)
+                            labels = labels + (b.id to label)
+                        },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
             }
 
             Spacer(Modifier.height(20.dp))
@@ -231,6 +270,65 @@ private fun CaptureApp() {
             Spacer(Modifier.height(40.dp))
         }
     }
+}
+
+/**
+ * 一条待标注的快照。
+ *
+ * 显示页面上抓到的文案摘要，并把「广告标识 / 商业入口」单独标出来 ——
+ * 用户不用自己找，直接对照着点。
+ */
+@Composable
+private fun BriefCard(brief: Snapshots.Brief, onMark: (String) -> Unit) {
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    brief.pkg.substringAfterLast('.'),
+                    fontSize = 12.sp,
+                    color = Color(0xFF6A6A70),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    brief.text.ifBlank { "（无文案）" },
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    maxLines = 4,
+                )
+            }
+        }
+        // 特征标记：让人一眼看出这条为什么可能算广告
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (brief.hasAdBadge) Tag("含「广告」标识", Color(0xFFD70015))
+            if (brief.hasCommerce) Tag("含购买/直播入口", Color(0xFF8A5A00))
+            if (!brief.hasAdBadge && !brief.hasCommerce) Tag("无商业特征", Color(0xFF6A6A70))
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = { onMark(Labels.AD) },
+                modifier = Modifier.weight(1f).height(44.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD70015)),
+            ) { Text("是广告", fontSize = 14.sp) }
+            Button(
+                onClick = { onMark(Labels.NOT_AD) },
+                modifier = Modifier.weight(1f).height(44.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E7B34)),
+            ) { Text("不是广告", fontSize = 14.sp) }
+        }
+    }
+}
+
+@Composable
+private fun Tag(text: String, color: Color) {
+    Text(
+        text,
+        fontSize = 11.sp,
+        color = color,
+        modifier = Modifier
+            .background(color.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }
 
 @Composable

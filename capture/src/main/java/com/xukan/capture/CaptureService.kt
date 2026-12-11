@@ -88,14 +88,14 @@ class CaptureService : AccessibilityService() {
             val roots = collectRoots(fg)
             if (roots.isEmpty()) return
             val metrics = resources.displayMetrics
-            val written = Capture.snapshot(
+            val snapshotId = Capture.snapshot(
                 ctx = this,
                 roots = roots,
                 fgPkg = fg,
                 frameW = metrics.widthPixels,
                 frameH = metrics.heightPixels,
             )
-            if (written > 0) {
+            if (snapshotId != null) {
                 lastCaptureAt = now
                 count += 1
                 lastPackage = fg

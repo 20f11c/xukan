@@ -192,13 +192,13 @@ private fun CaptureApp() {
                 Text("数据位置", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "/sdcard/Android/data/com.xukan.capture/files/capture/",
+                    "/sdcard/Download/DSH-Go/capture/",
                     fontSize = 12.sp,
                     color = Color(0xFF0056B3),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "按天分文件（nodes-YYYY-MM-DD.jsonl），一行一个快照。",
+                    "按天分文件（nodes-YYYY-MM-DD.jsonl），一行一个快照。写到公共目录，ADB / 文件管理器 / 本机 shell 都能直接读。",
                     fontSize = 12.sp,
                     color = Color(0xFF6A6A70),
                 )

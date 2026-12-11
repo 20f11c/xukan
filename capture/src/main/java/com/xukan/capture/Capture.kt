@@ -1,7 +1,12 @@
 package com.xukan.capture
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Rect
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
 import org.json.JSONObject
@@ -86,26 +91,114 @@ object Capture {
         }
 
         return runCatching {
-            val dir = File(ctx.getExternalFilesDir(null), DIR).apply { mkdirs() }
-            // 按天分文件：一天一个，方便按日期取；单文件过大时也不会一次读爆
             val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
-            File(dir, "nodes-$day.jsonl").appendText(obj.toString() + "\n")
+            appendToPublic(ctx, "nodes-$day.jsonl", obj.toString() + "\n")
             nodes.size
         }.getOrDefault(0)
     }
 
-    fun dir(ctx: Context): File = File(ctx.getExternalFilesDir(null), DIR)
+    /**
+     * 写到公共下载目录 `Download/DSH-Go/capture/`。
+     *
+     * 为什么不用 getExternalFilesDir：那个路径在 Android/data 下，
+     * 外部工具（ADB、文件管理器、proot 里的 shell）读不到，
+     * 采集完还得手动复制一次。公共目录用 MediaStore 写，
+     * 不需要「所有文件访问」这种重权限。
+     */
+    private fun appendToPublic(ctx: Context, name: String, content: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = ctx.contentResolver
+            val relPath = "${Environment.DIRECTORY_DOWNLOADS}/DSH-Go/capture"
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            // 先找已存在的同名文件，存在就追加
+            val existing = resolver.query(
+                collection,
+                arrayOf(MediaStore.Downloads._ID),
+                "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?",
+                arrayOf(name, "$relPath/"),
+                null,
+            )?.use { if (it.moveToFirst()) it.getLong(0) else null }
+
+            if (existing != null) {
+                resolver.openOutputStream(Uri.withAppendedPath(collection, existing.toString()), "wa")
+                    ?.use { it.write(content.toByteArray()) }
+                return
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, "application/json")
+                put(MediaStore.Downloads.RELATIVE_PATH, relPath)
+            }
+            val uri = resolver.insert(collection, values)
+                ?: throw IllegalStateException("无法创建文件")
+            resolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
+        } else {
+            // Android 9 及以下：直接写公共目录（需要 WRITE_EXTERNAL_STORAGE）
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "DSH-Go/capture",
+            ).apply { mkdirs() }
+            File(dir, name).appendText(content)
+        }
+    }
 
     /** 当天文件的行数（快照数）与字节数。 */
     fun stats(ctx: Context): Pair<Int, Long> {
         val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val f = File(dir(ctx), "nodes-$day.jsonl")
-        if (!f.exists()) return 0 to 0L
-        val lines = runCatching { f.useLines { it.count() } }.getOrDefault(0)
-        return lines to f.length()
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = ctx.contentResolver
+                val relPath = "${Environment.DIRECTORY_DOWNLOADS}/DSH-Go/capture/"
+                resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.Downloads.SIZE),
+                    "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?",
+                    arrayOf("nodes-$day.jsonl", relPath),
+                    null,
+                )?.use { c ->
+                    if (c.moveToFirst()) {
+                        val size = c.getLong(0)
+                        // 快照数按行估算：读一遍内容
+                        val uri = resolver.query(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            arrayOf(MediaStore.Downloads._ID),
+                            "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?",
+                            arrayOf("nodes-$day.jsonl", relPath), null,
+                        )?.use { if (it.moveToFirst()) Uri.withAppendedPath(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI, it.getLong(0).toString()) else null }
+                        val lines = uri?.let {
+                            resolver.openInputStream(it)?.bufferedReader()?.use { r -> r.lineSequence().count() }
+                        } ?: 0
+                        lines to size
+                    } else 0 to 0L
+                } ?: (0 to 0L)
+            } else {
+                val f = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "DSH-Go/capture/nodes-$day.jsonl",
+                )
+                if (!f.exists()) 0 to 0L
+                else f.useLines { it.count() } to f.length()
+            }
+        }.getOrDefault(0 to 0L)
     }
 
     fun clear(ctx: Context) {
-        runCatching { dir(ctx).listFiles()?.forEach { it.delete() } }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = ctx.contentResolver
+                val relPath = "${Environment.DIRECTORY_DOWNLOADS}/DSH-Go/capture/"
+                resolver.delete(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    "${MediaStore.Downloads.RELATIVE_PATH}=?",
+                    arrayOf(relPath),
+                )
+            } else {
+                File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "DSH-Go/capture",
+                ).listFiles()?.forEach { it.delete() }
+            }
+        }
     }
 }

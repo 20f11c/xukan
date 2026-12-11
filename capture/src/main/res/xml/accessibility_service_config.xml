@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  无障碍数据采集器的服务配置。
+
+  与主 App（续看）的配置保持一致的**关键** flag：
+  flagIncludeNotImportantViews：**必须**带上。广告 SDK 会把广告浮层标记成
+  「对无障碍不重要」，不带这个 flag 时那些视图在节点树里根本不存在 ——
+  采集器抓不到广告节点，分析结果会完全跑偏。这条来自 README 的实测结论。
+
+  刻意**不申请**的权限（采集只读，不需要动手）：
+  - canPerformGestures：采集器不执行任何手势
+  - canTakeScreenshot：不截图，只读节点树
+  权限越少，用户越容易判断它安全。
+
+  flagReportViewIds：上报 viewId。写规则时按 viewId 匹配比按文案稳定得多，
+  这是采集器最有价值的字段之一。
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeViewScrolled"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_service_desc"
+    android:notificationTimeout="150"
+    android:settingsActivity="com.xukan.capture.MainActivity" />

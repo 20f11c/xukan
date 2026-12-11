@@ -128,6 +128,12 @@ jobs:
             gh release edit "$TAG" --notes "$BODY"
           fi
           gh release upload "$TAG" app/build/outputs/apk/debug/*.apk --clobber
+          # 采集器是独立 App（包名 com.xukan.capture），单独传一份
+          if ls capture/build/outputs/apk/debug/*.apk >/dev/null 2>&1; then
+            cp capture/build/outputs/apk/debug/*.apk capture-debug.apk
+            gh release upload "$TAG" capture-debug.apk --clobber
+            echo "采集器下载：https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/capture-debug.apk"
+          fi
           echo "下载地址：https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/app-debug.apk"
 
       # main 分支发布正式版：tag v1.0.0，正式 release（非 prerelease）

@@ -10,11 +10,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -152,36 +150,39 @@ object Updater {
 
     /** 用系统 DownloadManager 后台下载，下载完成由 [DownloadReceiver] 拉起安装。 */
     fun download(ctx: Context, release: Release) {
-        val dir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "updates")
-        dir.mkdirs()
-        val file = File(dir, "xukan-${release.tag.replace(Regex("[^\\w.-]"), "_")}.apk")
-        if (file.exists()) file.delete()
-
+        // 不用 setDestinationUri：Android 10+ 的 scoped storage 下它经常被忽略，
+        // 文件没落到指定路径，下载完成的回调里 file.exists() 为 false 就静默失败了。
+        // 交给 DownloadManager 自己管理位置，完成时用 getUriForDownloadedFile 取真实 URI。
+        val fileName = "xukan-${release.versionCode}.apk"
         val request = DownloadManager.Request(Uri.parse(release.apkUrl))
             .setTitle("续看 ${release.versionName}")
             .setDescription("后台下载更新包")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationUri(Uri.fromFile(file))
+            .setDestinationInExternalFilesDir(ctx, Environment.DIRECTORY_DOWNLOADS, fileName)
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
 
         val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val id = dm.enqueue(request)
-        prefs(ctx).edit().putLong("pending_download", id).putString("pending_file", file.absolutePath).apply()
+        prefs(ctx).edit().putLong("pending_download", id).apply()
         Toast.makeText(ctx, "已开始后台下载", Toast.LENGTH_SHORT).show()
     }
 
     /** 下载完成后调用：拉起系统安装器（最后一步仍需用户确认）。 */
-    fun install(ctx: Context, file: File) {
-        val uri = FileProvider.getUriForFile(
-            ctx,
-            "${ctx.packageName}.fileprovider",
-            file,
-        )
+    fun install(ctx: Context, uri: Uri) {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        // DownloadManager 返回的是 content://downloads/... ，
+        // 需要把读权限显式授给将要处理它的安装器，否则会报「解析包时出现问题」。
+        runCatching {
+            ctx.grantUriPermission(
+                ctx.packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName,
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
         }
         if (intent.resolveActivity(ctx.packageManager) == null) {
             Toast.makeText(ctx, "没有可用的安装器", Toast.LENGTH_SHORT).show()
@@ -198,21 +199,31 @@ class DownloadReceiver : BroadcastReceiver() {
         val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
         val prefs = ctx.getSharedPreferences("sd_updater", Context.MODE_PRIVATE)
         if (id != prefs.getLong("pending_download", -2L)) return
-        val path = prefs.getString("pending_file", null) ?: return
-        val file = File(path)
-        if (!file.exists()) return
-        prefs.edit().remove("pending_download").remove("pending_file").apply()
-        try {
-            Updater.install(ctx, file)
-        } catch (_: Exception) {
-            // 用系统安装器失败时，退回打开文件让用户选应用处理
-            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
-            val fallback = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        prefs.edit().remove("pending_download").apply()
+
+        val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+
+        // 先确认下载真的成功：失败时 getUriForDownloadedFile 返回 null，
+        // 以前这里直接 return 什么都不提示，用户只看到「下载了但没变化」。
+        val ok = runCatching {
+            dm.query(DownloadManager.Query().setFilterById(id)).use { c ->
+                c != null && c.moveToFirst() &&
+                    c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) ==
+                    DownloadManager.STATUS_SUCCESSFUL
             }
-            try { ctx.startActivity(fallback) } catch (_: Exception) { }
+        }.getOrDefault(false)
+        if (!ok) {
+            Toast.makeText(ctx, "更新包下载失败，请稍后重试", Toast.LENGTH_LONG).show()
+            return
         }
+
+        // 用 DownloadManager 给出的真实 URI：自己拼路径在 scoped storage 下可能拿不到文件
+        val uri = dm.getUriForDownloadedFile(id)
+        if (uri == null) {
+            Toast.makeText(ctx, "找不到已下载的更新包", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching { Updater.install(ctx, uri) }
+            .onFailure { Toast.makeText(ctx, "无法启动安装器", Toast.LENGTH_LONG).show() }
     }
 }

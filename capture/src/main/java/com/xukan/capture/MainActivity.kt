@@ -209,7 +209,7 @@ private fun CaptureApp() {
             if (!connected) {
                 Button(
                     onClick = {
-                        startActivity(
+                        ctx.startActivity(
                             Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>无障碍采集器 · 设计说明</title>
+<style>
+  :root{
+    --canvas:#F2F2F7; --card:#FFFFFF; --sunken:#EFEFF4; --hairline:#E5E5EA;
+    --ink:#000000; --ink-soft:#3C3C43; --ink-muted:#6A6A70;
+    --tint:#007AFF; --tint-text:#0056B3; --tint-soft:#E5F1FF;
+    --success:#1E7B34; --success-soft:#E3F5E8;
+    --warn:#8A5A00; --warn-soft:#FFF2D6;
+    --danger:#D70015; --danger-soft:#FFE5E6;
+    --page:#0E0E0C; --page-ink:#EDEAE2; --page-muted:#928C7C; --page-line:#2A281F;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--page); color:var(--page-ink);
+    font-family:-apple-system,"PingFang SC","Noto Sans CJK SC","Source Han Sans SC",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 16px 80px}
+  h1{font-size:26px;margin:0 0 8px;letter-spacing:0}
+  .lede{color:var(--page-muted);font-size:14px;line-height:1.65;max-width:62ch;margin:0 0 36px}
+  .lede b{color:var(--page-ink)}
+
+  .sec-title{
+    font-size:13px;letter-spacing:1.5px;color:var(--page-muted);
+    text-transform:uppercase;margin:44px 0 16px;padding-bottom:8px;
+    border-bottom:1px solid var(--page-line);
+  }
+
+  /* ---------- 流程图 ---------- */
+  .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:8px}
+  .flow-box{
+    border:1px solid var(--page-line);border-radius:14px;padding:16px;
+    background:rgba(255,255,255,.02);
+  }
+  .flow-box .num{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:22px;height:22px;border-radius:50%;background:var(--tint);color:#fff;
+    font-size:12px;font-weight:700;margin-bottom:10px;
+  }
+  .flow-box h3{font-size:15px;margin:0 0 6px}
+  .flow-box p{margin:0;font-size:13px;line-height:1.6;color:var(--page-muted)}
+  .flow-box code{
+    background:rgba(255,255,255,.07);padding:1px 5px;border-radius:4px;
+    font-size:12px;color:#9ECFFF;
+  }
+
+  .arrow-row{
+    display:flex;align-items:center;gap:10px;margin:18px 0;
+    font-size:13px;color:var(--page-muted);
+  }
+  .arrow-row::before{content:"↓";font-size:18px;color:var(--tint)}
+
+  /* ---------- 数据格式 ---------- */
+  .code{
+    background:#0A0A08;border:1px solid var(--page-line);border-radius:12px;
+    padding:16px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:12.5px;line-height:1.7;color:#C8C2B4;white-space:pre;
+  }
+  .code .k{color:#9ECFFF}
+  .code .s{color:#B5E8A0}
+  .code .c{color:#6B6559}
+  .code .hi{color:#FFB02E;font-weight:600}
+
+  /* ---------- 手机界面 ---------- */
+  .phones{display:flex;flex-wrap:wrap;gap:40px;justify-content:center;align-items:flex-start}
+  .phone-wrap{display:flex;flex-direction:column;gap:10px;width:340px}
+  .cap{font-size:13px;color:var(--page-muted);display:flex;justify-content:space-between;gap:8px}
+  .cap b{color:var(--page-ink)}
+
+  .phone{
+    width:100%;aspect-ratio:390/844;position:relative;overflow:hidden;
+    background:var(--canvas);color:var(--ink);border-radius:26px;
+    border:1px solid var(--page-line);box-shadow:0 18px 40px rgba(0,0,0,.4);
+    display:flex;flex-direction:column;
+  }
+  .statusbar{
+    display:flex;justify-content:space-between;align-items:center;
+    padding:12px 22px 0;font-size:13px;font-weight:600;flex:0 0 auto;
+  }
+  .statusbar .right{font-size:11px;color:var(--ink-soft);letter-spacing:.5px}
+  .screen{flex:1;overflow-y:auto;padding:8px 16px 20px;min-height:0}
+  .screen::-webkit-scrollbar{width:0}
+
+  .h1{font-size:28px;font-weight:700;letter-spacing:0;margin:6px 0 4px}
+  .sub{font-size:12.5px;color:var(--ink-muted);line-height:1.55;margin:0 0 14px}
+
+  .card{
+    background:var(--card);border-radius:14px;padding:15px;
+    margin-bottom:11px;border:1px solid var(--hairline);
+  }
+  .card.plain{border-color:transparent}
+
+  .row{display:flex;align-items:center;gap:10px}
+  .row.between{justify-content:space-between}
+  .dot{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+  .dot.on{background:var(--success)}
+  .dot.off{background:#D1D1D6}
+
+  .t{font-size:15px;font-weight:600}
+  .t2{font-size:14px;font-weight:500}
+  .s{font-size:12px;color:var(--ink-muted);line-height:1.5;margin-top:2px}
+
+  .kv{display:flex;justify-content:space-between;padding:5px 0;font-size:13.5px}
+  .kv .v{font-weight:600}
+  .kv .v.blue{color:var(--tint-text)}
+
+  .toggle{
+    width:50px;height:30px;border-radius:15px;background:#D1D1D6;position:relative;
+    flex:0 0 auto;transition:background .15s;
+  }
+  .toggle::after{
+    content:"";position:absolute;top:2px;left:2px;width:26px;height:26px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .15s;
+  }
+  .toggle.on{background:var(--tint)}
+  .toggle.on::after{transform:translateX(20px)}
+
+  /* 标注卡 */
+  .label-card{
+    background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px;
+    border:1px solid var(--hairline);
+  }
+  .label-card .pkg{font-size:11px;color:var(--ink-muted);letter-spacing:.2px}
+  .label-card .text{
+    font-size:13px;line-height:1.5;margin-top:5px;
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+  }
+  .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+  .tag{
+    font-size:11px;padding:3px 8px;border-radius:6px;font-weight:500;
+  }
+  .tag.bad{color:var(--danger);background:var(--danger-soft)}
+  .tag.warn{color:var(--warn);background:var(--warn-soft)}
+  .tag.mute{color:var(--ink-muted);background:var(--sunken)}
+  .btns{display:flex;gap:9px;margin-top:12px}
+  .btn{
+    flex:1;height:42px;border-radius:11px;display:flex;align-items:center;
+    justify-content:center;font-size:14px;font-weight:600;color:#fff;
+  }
+  .btn.ad{background:var(--danger)}
+  .btn.not{background:var(--success)}
+  .btn.ghost{
+    background:transparent;border:1px solid var(--hairline);color:var(--ink);
+    height:44px;border-radius:12px;
+  }
+
+  .sec-label{font-size:11.5px;color:var(--ink-muted);margin:16px 0 7px;font-weight:500}
+
+  /* 标注进度 */
+  .progress{
+    height:6px;border-radius:3px;background:var(--sunken);overflow:hidden;margin-top:8px;
+  }
+  .progress i{display:block;height:100%;background:var(--tint);width:32%}
+
+  /* 说明块 */
+  .note{font-size:12.5px;line-height:1.65;color:var(--ink-soft)}
+  .note + .note{margin-top:9px}
+
+  .legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:20px;font-size:13px;color:var(--page-muted)}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .legend i{width:10px;height:10px;border-radius:50%;display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>无障碍采集器 · 设计说明</h1>
+  <p class="lede">
+    独立 App（<code style="color:#9ECFFF">com.xukan.capture</code>），只做一件事：把前台应用的节点树抓下来存成 JSONL，
+    再由人手动标注「这条是不是广告」。<b>先有标注，再找特征</b> —— 而不是猜关键词再去验证。
+  </p>
+
+  <div class="sec-title">一、它怎么工作</div>
+
+  <div class="flow">
+    <div class="flow-box">
+      <div class="num">1</div>
+      <h3>触发采集</h3>
+      <p>三层策略，既不漏抓也不刷爆：<br>
+         <b>事件</b> 窗口/内容/点击/滚动变化<br>
+         <b>节流</b> 两次至少间隔 400ms<br>
+         <b>兜底</b> 静止页面每 2 秒轮询
+      </p>
+    </div>
+    <div class="flow-box">
+      <div class="num">2</div>
+      <h3>读节点树</h3>
+      <p>遍历所有窗口（不只活动窗口），逐个节点提取文案、viewId、类名、坐标、可点性。<br>
+         配置带 <code>flagIncludeNotImportantViews</code>，否则广告浮层在树里不存在。
+      </p>
+    </div>
+    <div class="flow-box">
+      <div class="num">3</div>
+      <h3>落盘</h3>
+      <p>一行一个快照，写公共目录：<br>
+         <code>Download/DSH-Go/capture/</code><br>
+         按天分文件，ADB / 文件管理器 / 本机 shell 都能直接读。
+      </p>
+    </div>
+    <div class="flow-box">
+      <div class="num">4</div>
+      <h3>人工标注</h3>
+      <p>回到 App，逐条看文案摘要，点「是广告 / 不是广告」。<br>
+         标注按快照 id 关联，单独存一个文件。
+      </p>
+    </div>
+  </div>
+
+  <div class="arrow-row">采集与服务是后台跑的，标注是前台手动做的，两边靠 id 关联</div>
+
+  <div class="flow" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
+    <div class="flow-box">
+      <h3 style="color:#9ECFFF">nodes-2026-12-11.jsonl</h3>
+      <p style="margin-top:8px">原始快照，<b>只读</b>。重装、误标都不影响它，可以反复分析。</p>
+    </div>
+    <div class="flow-box">
+      <h3 style="color:#FFB02E">labels-2026-12-11.jsonl</h3>
+      <p style="margin-top:8px">人工标注，<b>可改可删</b>。标错了删掉那一行，重新标即可。</p>
+    </div>
+  </div>
+
+  <div class="sec-title">二、数据格式</div>
+
+  <div class="code"><span class="c">// nodes-2026-12-11.jsonl —— 一行一个快照</span>
+{<span class="k">"id"</span>:<span class="s">"sldk3j2-0"</span>,          <span class="c">// 唯一 id，标注靠它关联</span>
+ <span class="k">"ts"</span>:1733900000000,         <span class="c">// 抓取时刻</span>
+ <span class="k">"pkg"</span>:<span class="s">"com.ss.android.ugc.aweme"</span>,
+ <span class="k">"w"</span>:1080,<span class="k">"h"</span>:2376,<span class="k">"n"</span>:127,     <span class="c">// 屏幕尺寸、节点数</span>
+ <span class="k">"nodes"</span>:[
+   {<span class="k">"d"</span>:31,<span class="k">"cls"</span>:<span class="s">"TextView"</span>,
+    <span class="k">"t"</span>:<span class="s">"A类3C认证揭面盔摩托车机车骑行男女士四季通用防雨防雾 <span class="hi">广告</span>"</span>,
+    <span class="k">"b"</span>:[0,1957,540,2032],<span class="k">"c"</span>:true}
+ ]}
+
+<span class="c">// labels-2026-12-11.jsonl —— 一行一条标注</span>
+{<span class="k">"id"</span>:<span class="s">"sldk3j2-0"</span>,<span class="k">"label"</span>:<span class="s">"ad"</span>,<span class="k">"at"</span>:1733900100000}
+<span class="c">// label 取值：ad（是广告）/ not_ad（不是）</span></div>
+
+  <div class="sec-title">三、界面</div>
+
+  <div class="phones">
+
+    <!-- 主界面 -->
+    <div class="phone-wrap">
+      <div class="cap"><b>主界面</b><span>状态 · 开关 · 统计</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>19:08</span><span class="right">5G ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="h1">无障碍采集</div>
+          <p class="sub">抓取目标应用的界面节点树，写成 JSONL 供离线分析。只读不操作。</p>
+
+          <div class="card plain">
+            <div class="row">
+              <span class="dot on"></span>
+              <div style="margin-left:10px">
+                <div class="t">服务已连接</div>
+                <div class="s">正在监听界面变化</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="row between">
+              <div>
+                <div class="t2">采集开关</div>
+                <div class="s">关闭后服务保持连接，只是不写文件</div>
+              </div>
+              <div class="toggle on"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="kv"><span>本次已抓</span><span class="v">12 次</span></div>
+            <div class="kv"><span>今日文件</span><span class="v">290 条快照 · 4.0 MB</span></div>
+            <div class="kv"><span>最近应用</span><span class="v" style="font-size:12px">com.ss.android.ugc.aweme</span></div>
+            <div class="kv"><span>已标注</span><span class="v">广告 8 · 非广告 17</span></div>
+          </div>
+
+          <div class="card">
+            <div class="t2">为什么需要无障碍权限</div>
+            <p class="note" style="margin-top:8px">
+              要在别的应用里读界面，Android 只提供无障碍这一条正规通道，普通应用无法读取其它应用的界面内容。
+            </p>
+            <p class="note">
+              本应用只申请了「读取界面内容」，没有申请执行手势或截图：它不会点击、滑动，也不会截屏。
+            </p>
+            <p class="note">
+              关于广告节点：广告 SDK 会把浮层标记成「对无障碍不重要」。本应用的服务配置带了
+              <code style="background:var(--sunken);padding:1px 4px;border-radius:3px;font-size:11.5px">flagIncludeNotImportantViews</code>，
+              否则那些视图在节点树里根本不存在 —— 采集会系统性漏掉广告。
+            </p>
+          </div>
+
+          <div class="card">
+            <div class="t2">数据位置</div>
+            <div class="s" style="margin-top:6px;color:var(--tint-text);font-size:11.5px">
+              /sdcard/Download/DSH-Go/capture/
+            </div>
+            <div class="s">按天分文件（nodes-YYYY-MM-DD.jsonl），一行一个快照。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 标注界面 -->
+    <div class="phone-wrap">
+      <div class="cap"><b>标注界面</b><span>核心：人判断，不是算法</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>19:08</span><span class="right">5G ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="h1" style="font-size:22px">人工标注</div>
+          <p class="sub">刷到广告时回来标记一条。标注数据用来反推「广告快照有什么共同点」。</p>
+
+          <div class="card plain" style="padding:12px 15px">
+            <div class="row between">
+              <span style="font-size:12.5px;color:var(--ink-muted)">已标注 25 条</span>
+              <span style="font-size:12.5px;font-weight:600">待标 15 条</span>
+            </div>
+            <div class="progress"><i></i></div>
+          </div>
+
+          <!-- 待标注卡 1：带广告标识 -->
+          <div class="label-card">
+            <div class="pkg">com.ss.android.ugc.aweme</div>
+            <div class="text">
+              A类3C认证揭面盔摩托车机车骑行男女士四季通用防雨防雾 广告 · 购买同款 · 限时抢购
+            </div>
+            <div class="tags">
+              <span class="tag bad">含「广告」标识</span>
+              <span class="tag warn">含购买入口</span>
+            </div>
+            <div class="btns">
+              <div class="btn ad">是广告</div>
+              <div class="btn not">不是广告</div>
+            </div>
+          </div>
+
+          <!-- 待标注卡 2：无广告标识但有购买 -->
+          <div class="label-card">
+            <div class="pkg">com.ss.android.ugc.aweme</div>
+            <div class="text">
+              君豪龙官方旗舰店 · 购买同款 · 喜欢3370 · 评论122 · 收藏1566
+            </div>
+            <div class="tags">
+              <span class="tag warn">含购买入口</span>
+              <span class="tag mute">无「广告」标识</span>
+            </div>
+            <div class="btns">
+              <div class="btn ad">是广告</div>
+              <div class="btn not">不是广告</div>
+            </div>
+          </div>
+
+          <!-- 待标注卡 3：纯内容 -->
+          <div class="label-card">
+            <div class="pkg">com.ss.android.ugc.aweme</div>
+            <div class="text">
+              @南飘日记 · 苏超冠军！苏北的职业足球队！ #苏超 #苏超联赛 #江苏省城市足球联赛
+            </div>
+            <div class="tags">
+              <span class="tag mute">无商业特征</span>
+            </div>
+            <div class="btns">
+              <div class="btn ad">是广告</div>
+              <div class="btn not">不是广告</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 标注完成态 -->
+    <div class="phone-wrap">
+      <div class="cap"><b>标完之后</b><span>列表越来越短</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>19:08</span><span class="right">5G ▮▮▮ 86%</span></div>
+        <div class="screen">
+          <div class="h1" style="font-size:22px">人工标注</div>
+          <p class="sub">刷到广告时回来标记一条。标注数据用来反推「广告快照有什么共同点」。</p>
+
+          <div class="card plain" style="padding:12px 15px">
+            <div class="row between">
+              <span style="font-size:12.5px;color:var(--ink-muted)">已标注 40 条</span>
+              <span style="font-size:12.5px;font-weight:600;color:var(--success)">全部标完</span>
+            </div>
+            <div class="progress"><i style="width:100%;background:var(--success)"></i></div>
+          </div>
+
+          <div class="card" style="text-align:center;padding:28px 15px">
+            <div style="font-size:15px;font-weight:600;margin-bottom:6px">暂时没有待标快照</div>
+            <div class="s">继续刷目标应用，新内容会自动出现在这里。</div>
+          </div>
+
+          <div class="card">
+            <div class="t2">标注统计</div>
+            <div class="kv" style="margin-top:6px"><span>是广告</span><span class="v" style="color:var(--danger)">13 条</span></div>
+            <div class="kv"><span>不是广告</span><span class="v" style="color:var(--success)">27 条</span></div>
+            <div class="kv"><span>标注文件</span><span class="v" style="font-size:11.5px">labels-2026-12-11.jsonl</span></div>
+          </div>
+
+          <div class="card">
+            <div class="t2">下一步</div>
+            <p class="note" style="margin-top:8px">
+              标注够了，就可以拿这份数据反推特征：对比「是广告」和「不是广告」两组，
+              找出真正有区分度的字段和文案 —— 而不是靠猜。
+            </p>
+          </div>
+
+          <div class="btn ghost" style="margin-top:4px">清空今日数据</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="legend">
+    <span><i style="background:var(--danger)"></i>含平台「广告」标识</span>
+    <span><i style="background:var(--warn)"></i>含购买 / 直播入口</span>
+    <span><i style="background:var(--ink-muted)"></i>无商业特征</span>
+  </div>
+
+  <div class="sec-title">四、为什么这样设计</div>
+
+  <div class="flow" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+    <div class="flow-box">
+      <h3>先标注，再找特征</h3>
+      <p>
+        之前是猜关键词去数据里验证，结果全错：
+        <code>运费险</code> / <code>低于同款</code> / <code>带图评价</code> 在 273 条真实快照里
+        <b>一次都没出现</b>，<code>限时抢购</code> 误报率 77%。
+        有了人工标注，才能算出真实的准确率和召回率。
+      </p>
+    </div>
+    <div class="flow-box">
+      <h3>只读，不操作</h3>
+      <p>
+        服务配置里没有申请 <code>canPerformGestures</code> 和 <code>canTakeScreenshot</code>。
+        它不会点、不会滑、不会截屏 —— 权限越少，越容易判断它安全。
+      </p>
+    </div>
+    <div class="flow-box">
+      <h3>写公共目录</h3>
+      <p>
+        不用 <code>Android/data</code>（外部工具读不到，还得手动复制）。
+        走 MediaStore 写 <code>Download/DSH-Go/capture/</code>，
+        不需要「所有文件访问」这种重权限。
+      </p>
+    </div>
+    <div class="flow-box">
+      <h3>原始数据只读</h3>
+      <p>
+        标注单独存文件，靠快照 id 关联。
+        标错了删掉那一行就行，原始采集数据永远不动，可以反复分析。
+      </p>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

@@ -108,6 +108,53 @@ class CaptureService : AccessibilityService() {
     }
 
     /**
+     * 悬浮窗点「标记广告」时调用：抓当前前台节点树 + 立刻写标注。
+     *
+     * 和定时采集的区别：这条一定落盘（不受节流影响），并且直接标记为广告。
+     * 因为用户点的时候目标应用就在前台，抓到的就是他要标的那一屏。
+     */
+    fun captureAndMark(callback: (Boolean, String) -> Unit) {
+        if (!busy.compareAndSet(false, true)) {
+            callback(false, "上一次抓取还没完成")
+            return
+        }
+        try {
+            val fg = foregroundPackage()
+            if (fg.isNullOrBlank()) {
+                callback(false, "读不到前台应用")
+                return
+            }
+            val roots = collectRoots(fg)
+            if (roots.isEmpty()) {
+                callback(false, "当前窗口没有可读内容")
+                return
+            }
+            val metrics = resources.displayMetrics
+            val id = Capture.snapshot(
+                ctx = this,
+                roots = roots,
+                fgPkg = fg,
+                frameW = metrics.widthPixels,
+                frameH = metrics.heightPixels,
+            )
+            roots.forEach { runCatching { it.recycle() } }
+            if (id == null) {
+                callback(false, "节点树为空")
+                return
+            }
+            Labels.mark(this, id, Labels.AD)
+            count += 1
+            lastPackage = fg
+            lastAt = System.currentTimeMillis()
+            callback(true, "已标记 ${id} · ${fg.substringAfterLast('.')}")
+        } catch (e: Throwable) {
+            callback(false, e.message ?: "未知错误")
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    /**
      * 取所有窗口的根节点。
      *
      * 不能只用 rootInActiveWindow：广告浮层常在自己的窗口里，

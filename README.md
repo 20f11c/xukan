@@ -9,6 +9,8 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202025.06-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 
+**官网 <https://20f11c.github.io/xukan/>** —— 一页看完全部：支持的应用、护栏、安装、规则地址。
+
 ---
 
 ## 分支
@@ -28,28 +30,26 @@ Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无�
 
 > 一个踩过的坑：广告 SDK 会把浮层标记为「对无障碍不重要」，必须在 `accessibility_service_config.xml` 里带上 `flagIncludeNotImportantViews`，否则那些视图在节点树里**根本不存在**——早期版本据此错误地得出「无障碍读不到广告」的结论。
 
+## 支持的应用
+
+规则包是数据，适配一个应用 = 写一份规则包（格式见 [docs/rules-schema.md](docs/rules-schema.md)）。仓库内置并随 App 打包两份：
+
+| 应用 | 包名 | 规则包 | 版本 | 覆盖场景 |
+|---|---|---|---|---|
+| 红果免费短剧 | `com.phoenix.read` | [rules/com.phoenix.read.json](rules/com.phoenix.read.json) | `2026.12.11.1` | 片尾自动上滑下一集；开屏 / 插屏 / 信息流广告、直播带货卡划过 |
+| 抖音 | `com.ss.android.ugc.aweme` | [rules/com.ss.android.ugc.aweme.json](rules/com.ss.android.ugc.aweme.json) | `2026.12.11.3` | 信息流广告、带货视频、直播推荐卡上滑划过（两个开关默认打开：「划走直播推荐」「划走带货视频」） |
+
+- 抖音的两个开关可在「订阅 → 详情」里单独关闭；自己点进直播间看的时候怕被划走，关掉「划走直播推荐」即可。
+- 表里没有的应用就没有官方规则：引擎不认应用名，只认「节点树 + 规则包」，自己写一份对应的 JSON 就能接（包名由规则包里的 `package` 决定）。
+
 ## 功能
 
 - **规则引擎**：文本 / viewId / className / 正则 / 稀疏树等多种判据，命中后执行上滑、点击、返回、等待。
-- **多应用适配**：适配哪些应用由规则包里的 `packageName` 决定；一个 App 可同时挂多份规则。
-- **内置短剧规则**：片尾自动续播、开屏/插屏/信息流广告跳过，只执行「上滑」或「点小按钮」两种安全动作。
+- **多应用适配**：适配哪些应用由规则包里的 `package` 决定；一个 App 可同时挂多份规则。
+- **内置规则**：红果（片尾自动续播 + 广告跳过）、抖音（广告 / 带货 / 直播推荐划过），只执行「上滑」或「点小按钮」两种安全动作。
 - **规则订阅**：官方源内置；也可添加第三方 `https://` JSON 地址，支持编辑、重试、移除。
 - **免打扰**：无悬浮球，前台服务保活；出问题在「设置 → 无障碍与运行状态」里看连接、节点数、页面文本。
 - **本机日志**：SQLite 存储，支持搜索、筛选、复制、分享，便于反馈问题。
-
-## 下载
-
-**正式版 1.0.0**（main 分支发布，免登录）
-
-<https://github.com/20f11c/xukan/releases/download/v1.0.0/app-release.apk>
-
-| 项目 | 值 |
-|---|---|
-| 版本 | 1.0.20（versionCode 21） |
-| 包名 | `com.xukan.app` |
-| 系统 | Android 7.0+（截图视觉兜底需 Android 11+） |
-
-> 调试版（dev 分支）包名带 `.debug`，可与正式版同时安装。
 
 ## 使用
 
@@ -57,18 +57,18 @@ Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无�
 
 1. 装好后打开 App，首页会提示「已暂停」。
 2. 点状态卡 → 或 设置 → 无障碍 → 「续看」，打开无障碍服务。
-3. 返回首页，状态卡变琥珀色「正在续播」即生效。
+3. 返回首页，状态卡显示「正在续播」即生效。
 4. 设置里打开「后台运行」（忽略电池优化）与通知，否则部分系统会冻结服务、收不到界面事件。
 
 首页只回答一个问题：**现在生效吗**。点状态卡可直接跳到无障碍设置。
 
 ## 规则订阅
 
-规则包格式见 [docs/rules-schema.md](docs/rules-schema.md)，官方源在 [rules/com.phoenix.read.json](rules/com.phoenix.read.json)（8 条规则）。
+规则包格式见 [docs/rules-schema.md](docs/rules-schema.md)。官方源是仓库里的两份规则包：[红果](rules/com.phoenix.read.json)、[抖音](rules/com.ss.android.ugc.aweme.json)。
 
 | 项 | 说明 |
 |---|---|
-| 主源 | `cdn.jsdelivr.net/gh/20f11c/xukan@main/rules/com.phoenix.read.json` |
+| 主源 | jsDelivr 镜像 `cdn.jsdelivr.net/gh/20f11c/xukan@main/rules/<包名>.json`（红果、抖音各一份） |
 | 备源 | GitHub raw（国内多数网络不可达，仅作兜底） |
 | 第三方源 | 任意 `https://` 开头的 JSON，无需签名 |
 | 失败处理 | 沿用上次缓存 → 回退内置规则，界面显示失败原因并可就地重试 |
@@ -110,7 +110,9 @@ app/                     Android 客户端（Kotlin + Compose）
   ui/                    首页 / 订阅 / 设置 / 诊断 / 日志
   ui/theme/              设计令牌（颜色、字阶、形状、间距）
   ui/kit/                通用组件（Screen/Card/ListRow/Switch/Sheet…）
-rules/                   官方规则包
+capture/                 标注采集工具（独立 :capture 模块，只在调试时用）
+rules/                   官方规则包（红果、抖音）
+site/                    官网单页（GitHub Pages，纯静态、无构建）
 docs/rules-schema.md     规则包标准
 docs/assets/             README 用图
 ```
@@ -139,7 +141,7 @@ adb logcat -s SDA11y:V DramaDetector:V SDRuleEngine:V SDFloatingBall:V
 
 ## 已知限制
 
-- 引擎不绑定应用，但**官方规则目前只覆盖红果免费短剧**（`com.phoenix.read`）；其它应用需要自己或第三方提供规则包。
+- 引擎不绑定应用，**官方规则目前覆盖红果免费短剧（`com.phoenix.read`）与抖音（`com.ss.android.ugc.aweme`）**；其它应用需要自己或第三方提供规则包。
 - 部分系统（ColorOS / MIUI 等）会冻结后台服务，需允许「后台运行」，否则约 10–20 秒收不到事件。
 - 颜色纯度不能作判据：同一橙色按钮 `adb screencap` 纯度 0.998，App 内 `takeScreenshot` 仅 0.68（Display P3 vs sRGB），只能用几何判据。
 - 只有本机判定，不访问任何服务端接口。

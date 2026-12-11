@@ -130,6 +130,8 @@ fun SubscriptionDetailScreen(
                     Spacer(Modifier.height(AppSpace.xs))
                     Text(
                         text = buildString {
+                            val v = sub.version ?: pkg?.version
+                            if (v != null) append("v").append(v).append(" · ")
                             append("上次检查 ${relativeTime(sub.lastCheckedAt)}")
                             if (ruleCount > 0) append(" · $ruleCount 条规则")
                         },

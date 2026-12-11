@@ -41,6 +41,7 @@ import com.xukan.app.ui.kit.rememberTapFeedback
 import com.xukan.app.ui.theme.AppSpace
 import com.xukan.app.ui.theme.AppType
 import com.xukan.app.ui.theme.LocalPalette
+import com.xukan.app.util.relativeTime
 
 /**
  * 订阅列表。
@@ -221,12 +222,28 @@ private fun SourceRow(
 }
 
 /** 一行状态说明。技术字段（版本/条数）只在生效时带一个条数，其余都进详情。 */
-private fun statusOf(sub: RuleSubscription): String = when {
-    !sub.enabled && sub.lastError != null -> "已停用 · 上次更新失败"
-    !sub.enabled -> "已停用"
-    sub.lastError != null -> "更新失败 · ${sub.lastError}"
-    sub.ruleCount > 0 -> "生效中 · ${sub.ruleCount} 条规则"
-    else -> "生效中"
+/**
+ * 一行状态：停用 / 失败优先，其余显示版本 · 条数 · 上次检查时间。
+ *
+ * 不显示「有新版本」——fetch 成功就会直接落盘更新，检查完即最新，
+ * 这个状态没有停留窗口。用户真正需要的是「当前版本是什么」和「多久没检查了」。
+ */
+private fun statusOf(sub: RuleSubscription): String {
+    if (!sub.enabled) {
+        return if (sub.lastError != null) "已停用 · 上次更新失败" else "已停用"
+    }
+    if (sub.lastError != null) return "更新失败 · ${sub.lastError}"
+
+    return buildString {
+        if (sub.version != null) {
+            append("v").append(sub.version)
+            if (sub.ruleCount > 0) append(" · ").append(sub.ruleCount).append(" 条")
+            append(" · ")
+        } else {
+            append("生效中 · ")
+        }
+        append(if (sub.lastCheckedAt > 0) relativeTime(sub.lastCheckedAt) else "从未检查")
+    }
 }
 
 private val RetryShape = RoundedCornerShape(8.dp)

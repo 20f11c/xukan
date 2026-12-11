@@ -111,11 +111,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG=debug
+          # 调试包的 tag 是固定的 "debug"，不是版本号，所以版本信息写进 body：
+          # 更新器解析 xukan-version / xukan-code 两行来判断是否有新版。
+          VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
+          CODE=$(grep -oP 'versionCode = \K\d+' app/build.gradle.kts | head -1)
+          BODY="dev 分支每次构建覆盖同一个包。带 .debug 后缀，可与正式版共存。
+
+          xukan-version: ${VER}
+          xukan-code: ${CODE}"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "续看 · 最新调试包" \
-              --notes "dev 分支每次构建覆盖同一个包。带 .debug 后缀，可与正式版共存。" \
+              --notes "$BODY" \
               --prerelease
+          else
+            gh release edit "$TAG" --notes "$BODY"
           fi
           gh release upload "$TAG" app/build/outputs/apk/debug/*.apk --clobber
           echo "下载地址：https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/app-debug.apk"

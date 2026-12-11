@@ -1,0 +1,360 @@
+package com.xukan.capture
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+/**
+ * 采集器主界面。
+ *
+ * 核心是那个「悬浮窗」开关：打开后刷目标应用时，
+ * 屏幕上会常驻一个小条，看到广告点一下就能标记 ——
+ * 不用切回本 App，目标应用保持前台，抓到的节点树就是当时那一屏。
+ */
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { CaptureApp() }
+    }
+}
+
+@Composable
+private fun CaptureApp() {
+    val ctx = LocalContext.current
+    var connected by remember { mutableStateOf(CaptureService.instance != null) }
+    var overlayOn by remember { mutableStateOf(MarkerOverlay.isShowing()) }
+    var autoCapture by remember { mutableStateOf(CaptureService.enabled) }
+    var count by remember { mutableIntStateOf(CaptureService.count) }
+    var lines by remember { mutableIntStateOf(0) }
+    var bytes by remember { mutableLongStateOf(0L) }
+    var adCount by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        var tick = 0
+        while (true) {
+            connected = CaptureService.instance != null
+            overlayOn = MarkerOverlay.isShowing()
+            count = CaptureService.count
+            // 文件统计要读全量，别跟界面刷新一样每秒来一次
+            if (tick % 3 == 0) {
+                val (l, b) = Capture.stats(ctx)
+                lines = l
+                bytes = b
+                adCount = Labels.stats(ctx).first
+            }
+            tick++
+            delay(1000)
+        }
+    }
+
+    MaterialTheme(colorScheme = lightColorScheme()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFFF2F2F7))
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+        ) {
+            Text("无障碍采集", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "刷目标应用时点悬浮条标记广告，同时抓下当时的节点树。",
+                fontSize = 13.sp,
+                color = Color(0xFF6A6A70),
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            // —— 服务状态 ——
+            Card {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(10.dp).background(
+                            if (connected) Color(0xFF1E7B34) else Color(0xFFD1D1D6),
+                            RoundedCornerShape(50),
+                        ),
+                    )
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Text(
+                            if (connected) "服务已连接" else "服务未连接",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            if (connected) "可以开始标记了" else "先到系统无障碍里开启本应用",
+                            fontSize = 12.sp,
+                            color = Color(0xFF6A6A70),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // —— 核心：悬浮窗开关 ——
+            Card {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("标记悬浮条", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "打开后刷抖音时屏幕上有个小条，看到广告点一下即可",
+                            fontSize = 12.sp,
+                            color = Color(0xFF6A6A70),
+                        )
+                    }
+                    Switch(
+                        checked = overlayOn,
+                        onCheckedChange = { on ->
+                            if (on) {
+                                if (Settings.canDrawOverlays(ctx)) {
+                                    overlayOn = MarkerOverlay.show(ctx)
+                                    if (!overlayOn) {
+                                        android.widget.Toast.makeText(ctx, "悬浮窗启动失败", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    // 没授权时跳系统设置
+                                    ctx.startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${ctx.packageName}"),
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            } else {
+                                MarkerOverlay.hide()
+                                overlayOn = false
+                            }
+                        },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // —— 自动采集（可关） ——
+            Card {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("自动采集", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "后台持续抓取，用于分析非广告样本",
+                            fontSize = 12.sp,
+                            color = Color(0xFF6A6A70),
+                        )
+                    }
+                    Switch(
+                        checked = autoCapture,
+                        onCheckedChange = {
+                            autoCapture = it
+                            CaptureService.enabled = it
+                        },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // —— 统计 ——
+            Card {
+                StatRow("已标记广告", "$adCount 条")
+                StatRow("自动采集", "$count 次")
+                StatRow("今日快照", "$lines 条 · ${formatBytes(bytes)}")
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // —— 用法 ——
+            Card {
+                Text("怎么用", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Step("1", "开启上面的「标记悬浮条」")
+                Step("2", "打开抖音，正常刷")
+                Step("3", "看到广告，点悬浮条上的「标记广告」")
+                Step("4", "边框转一圈 = 正在抓；震两下 = 已标记；震一下长的 = 没抓到")
+                Step("5", "拖动可以挪位置，长按收起悬浮条")
+                Step("6", "标错了点下面的「撤销上一条」")
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Card {
+                Text("为什么需要无障碍权限", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "要在别的应用里读界面，Android 只提供无障碍这一条正规通道。",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = Color(0xFF3C3C43),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "本应用只申请了「读取界面内容」，没有申请手势或截图权限：" +
+                        "它不会点击、滑动，也不会截屏。",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = Color(0xFF3C3C43),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "服务配置带了 flagIncludeNotImportantViews —— " +
+                        "广告 SDK 会把浮层标记成「对无障碍不重要」，不带这个 flag 时那些视图在节点树里根本不存在。",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = Color(0xFF3C3C43),
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Card {
+                Text("数据位置", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "/sdcard/Download/DSH-Go/capture/",
+                    fontSize = 12.sp,
+                    color = Color(0xFF0056B3),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "nodes-*.jsonl 快照 · labels-*.jsonl 标注",
+                    fontSize = 12.sp,
+                    color = Color(0xFF6A6A70),
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            if (!connected) {
+                Button(
+                    onClick = {
+                        ctx.startActivity(
+                            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) { Text("去开启无障碍服务", fontSize = 16.sp) }
+                Spacer(Modifier.height(12.dp))
+            }
+
+            OutlinedButton(
+                onClick = {
+                    val id = Labels.undoLast(ctx)
+                    adCount = Labels.stats(ctx).first
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (id.isNullOrBlank()) "没有可撤销的标注" else "已撤销 $id",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF0056B3)),
+            ) { Text("撤销上一条标注", fontSize = 15.sp) }
+
+            Spacer(Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = {
+                    Capture.clear(ctx)
+                    Labels.clear(ctx)
+                    count = 0
+                    adCount = 0
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD70015)),
+            ) { Text("清空今日数据", fontSize = 15.sp) }
+
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+}
+
+@Composable
+private fun Card(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White, RoundedCornerShape(14.dp))
+            .padding(16.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun StatRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, fontSize = 14.sp, color = Color(0xFF6A6A70))
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun Step(num: String, text: String) {
+    Row(modifier = Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+        Text(
+            num,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF0056B3),
+            modifier = Modifier
+                .background(Color(0xFFE5F1FF), RoundedCornerShape(50))
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+        Text(
+            text,
+            fontSize = 13.sp,
+            color = Color(0xFF3C3C43),
+            modifier = Modifier.padding(start = 10.dp),
+        )
+    }
+}
+
+private fun formatBytes(b: Long): String = when {
+    b <= 0 -> "0 KB"
+    b < 1024 -> "$b B"
+    b < 1024 * 1024 -> "${b / 1024} KB"
+    else -> String.format("%.1f MB", b / 1024.0 / 1024.0)
+}

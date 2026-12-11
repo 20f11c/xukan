@@ -71,15 +71,6 @@
                 android:value="Keep the accessibility-driven short-drama auto-continue service alive in background" />
         </service>
 
-        <!-- 下载完成广播：App 被杀也能拉起安装界面 -->
-        <receiver
-            android:name=".updater.DownloadReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
-            </intent-filter>
-        </receiver>
-
         <!-- 更新 APK 的 file:// → content:// 共享，供系统安装器读取 -->
         <provider
             android:name="androidx.core.content.FileProvider"

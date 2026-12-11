@@ -83,6 +83,45 @@ object RuleStore {
      *
      * 失败用 [Result] 表达而不是异常，调用方据此更新 `lastError` 并继续用旧缓存。
      */
+    /**
+     * 只检查远端版本，**不落盘**。
+     *
+     * 和 [fetch] 的区别：fetch 会直接把内容写进缓存（检查即更新），
+     * 所以「有新版本」这个状态永远看不到 —— 检查完就已经是最新版了。
+     * 这个方法只回报远端有什么，由调用方决定要不要更新。
+     */
+    suspend fun checkOnly(ctx: Context, sub: RuleSubscription): Result<RemoteVersion> = runCatching {
+        val cachedVersion = runCatching { cached(ctx, sub.id)?.version }.getOrNull()
+        val candidates = candidateUrls(sub.url)
+        val results = coroutineScope {
+            candidates.map { url ->
+                async(Dispatchers.IO) {
+                    runCatching {
+                        val body = download(url, timeoutMs = SOURCE_TIMEOUT_MS)
+                        val text = apiText(body)
+                        parsePackage(text)?.let { SourceHit(text, it.version) }
+                    }.getOrNull()
+                }
+            }.awaitAll().filterNotNull()
+        }
+        if (results.isEmpty()) throw IOException("三个源都失败或超时")
+
+        val best = results.reduce { a, b ->
+            if (compareVersion(b.version, a.version) > 0) b else a
+        }
+        // 先比版本号；版本号相同时再比内容哈希 —— 同一天多次更新如果忘了加序号，
+        // 版本号会一样，只比版本会漏掉更新。哈希兜住这种情况。
+        val newer = cachedVersion == null || compareVersion(best.version, cachedVersion) > 0
+        val changed = !newer && cachedChecksum(ctx, sub.id)?.let { it != checksumOf(best.text) } == true
+        RemoteVersion(
+            version = best.version,
+            hasUpdate = newer || changed,
+        )
+    }
+
+    /** [checkOnly] 的结果：远端版本号 + 相对本地是否有更新。 */
+    data class RemoteVersion(val version: String, val hasUpdate: Boolean)
+
     suspend fun fetch(ctx: Context, sub: RuleSubscription): Result<RulePackage> = runCatching {
         val cachedVersion = runCatching { cached(ctx, sub.id)?.version }.getOrNull()
 
@@ -208,6 +247,7 @@ object RuleStore {
     fun clearCache(ctx: Context, subId: String) {
         // delete() 对不存在的文件返回 false，本来就不需要额外判断。
         runCatching { cacheFile(ctx, subId).delete() }
+        runCatching { checksumFile(ctx, subId).delete() }
         runCatching { metaFile(ctx, subId).delete() }
     }
 
@@ -292,11 +332,27 @@ object RuleStore {
         return if (cleaned.isEmpty()) "_" else cleaned.take(64)
     }
 
+    /** 内容哈希（SHA-256 前 16 位十六进制）：版本号相同时用来判断内容是否真的变了。 */
+    private fun checksumOf(text: String): String = runCatching {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        md.digest(text.toByteArray(Charsets.UTF_8))
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+    }.getOrDefault("")
+
+    private fun checksumFile(ctx: Context, subId: String): File =
+        File(cacheDir(ctx), safeName(subId) + ".sha")
+
+    private fun cachedChecksum(ctx: Context, subId: String): String? = runCatching {
+        checksumFile(ctx, subId).takeIf { it.exists() }?.readText()?.trim()?.ifBlank { null }
+    }.getOrNull()
+
     private fun writeCache(ctx: Context, subId: String, raw: String, at: Long) {
         val dir = cacheDir(ctx)
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("缓存目录不可写")
         cacheFile(ctx, subId).writeText(raw)
         metaFile(ctx, subId).writeText(at.toString())
+        runCatching { checksumFile(ctx, subId).writeText(checksumOf(raw)) }
     }
 
     private fun readFetchedAt(ctx: Context, subId: String): Long = runCatching {
@@ -319,6 +375,10 @@ object RuleStore {
         val name = root.textOrNull("name") ?: return null
         val packageName = root.textOrNull("package") ?: return null
         val version = root.textOrNull("version") ?: return null
+        // 版本号约定用点分数字（推荐日期形式 2026.12.11）。
+        // 不合规只记警告、不拒收整包 —— 第三方源写 v1.0 之类的很常见，
+        // 为此让整个规则包失效太严格；比较时按数字段处理即可。
+        val versionOk = version.matches(Regex("""\d+(\.\d+)*"""))
         val rules = root.optJSONArray("rules") ?: return null
         if (rules.length() > MAX_RULES) return null
 
@@ -338,6 +398,7 @@ object RuleStore {
         }
 
         val warnings = ArrayList<String>()
+        if (!versionOk) warnings += "version \"$version\" 不是点分数字，建议用 2026.12.11 这类格式"
         val specs = ArrayList<RuleSpec>(rules.length())
         for (i in 0 until rules.length()) {
             val obj = rules.optJSONObject(i)

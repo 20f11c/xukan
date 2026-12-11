@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "name": "红果免费短剧",
   "package": "com.phoenix.read",
-  "version": "2026.12.11",
-  "minAppVersion": "1.4.0",
+  "version": "2026.12.11.2",
+  "minAppVersion": "1.0.0",
   "homepage": "https://github.com/20f11c/xukan",
   "rules": [
     {
@@ -71,7 +71,7 @@
       "note": "试玩广告：渲染视图 + 页面上几乎没有可读文案（正剧播放器至少有选集/倍速）",
       "type": "className",
       "anchor": {
-        "contains": [
+        "any": [
           "TextureView"
         ],
         "maxPageTextLen": 24

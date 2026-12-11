@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "xukan"
 include(":app")
+include(":capture")

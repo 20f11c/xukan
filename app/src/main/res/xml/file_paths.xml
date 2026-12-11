@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 更新器下载目录：只对外暴露这个目录里的 APK。 -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-files-path name="updates" path="updates/" />
+    <!-- 应用内下载器写到这里（内部私有目录 files/updates/），安装时从这里读 -->
+    <files-path name="updates" path="updates/" />
+    <!-- 兼容旧版系统下载器留下的路径 -->
+    <external-files-path name="external_updates" path="updates/" />
 </paths>

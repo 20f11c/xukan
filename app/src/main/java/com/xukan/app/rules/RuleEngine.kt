@@ -377,10 +377,19 @@ object RuleEngine {
         return out
     }
 
-    /** 「1.4.0」这类版本号比较；缺省视为满足。 */
+    /**
+     * 「1.4.0」这类版本号比较；缺省视为满足。
+     *
+     * 必须先去掉 `-debug` 后缀再比较。debug 版的 VERSION_NAME 形如 `1.0.20-debug`，
+     * 直接 split('.') 会让最后一段 `20-debug` 的 toIntOrNull() 失败被丢弃，
+     * 版本数组从 [1,0,20] 退化成 [1,0]；此时若规则包要求 minAppVersion=1.0.7，
+     * 第三位 0 < 7 → 误判为版本不满足 → **整包规则被丢弃**（抖音规则 2026-12-11
+     * 就是这样在 debug 版上静默失效的）。updater 早先踩过同一个坑，这里补齐。
+     */
     private fun versionAtLeast(required: String?): Boolean {
         if (required.isNullOrBlank()) return true
-        val cur = BuildConfig.VERSION_NAME.split('.').mapNotNull { it.toIntOrNull() }
+        val cur = BuildConfig.VERSION_NAME.substringBefore('-')
+            .split('.').mapNotNull { it.toIntOrNull() }
         val need = required.split('.').mapNotNull { it.toIntOrNull() }
         for (i in need.indices) {
             val a = cur.getOrElse(i) { 0 }

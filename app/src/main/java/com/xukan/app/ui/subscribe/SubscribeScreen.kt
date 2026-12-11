@@ -41,6 +41,7 @@ import com.xukan.app.ui.kit.rememberTapFeedback
 import com.xukan.app.ui.theme.AppSpace
 import com.xukan.app.ui.theme.AppType
 import com.xukan.app.ui.theme.LocalPalette
+import com.xukan.app.util.relativeTime
 
 /**
  * 订阅列表。
@@ -54,6 +55,8 @@ import com.xukan.app.ui.theme.LocalPalette
 fun SubscribeScreen(
     subscriptions: List<RuleSubscription>,
     checking: Boolean,
+    /** subId → 远端新版本号。检查发现更新时填充，更新后清空。 */
+    pendingUpdates: Map<String, String>,
     lastCheckedText: String,
     onRefreshAll: () -> Unit,
     onAdd: () -> Unit,
@@ -61,6 +64,7 @@ fun SubscribeScreen(
     onToggle: (RuleSubscription, Boolean) -> Unit,
     onOpen: (RuleSubscription) -> Unit,
     onRetry: (RuleSubscription) -> Unit,
+    onUpdate: (RuleSubscription) -> Unit,
     bottomInset: Dp,
 ) {
     val p = LocalPalette.current
@@ -116,9 +120,11 @@ fun SubscribeScreen(
                     if (index > 0) Divider()
                     SourceRow(
                         sub = sub,
+                        pendingVersion = pendingUpdates[sub.id],
                         onToggle = { onToggle(sub, it) },
                         onOpen = { onOpen(sub) },
                         onRetry = { onRetry(sub) },
+                        onUpdate = { onUpdate(sub) },
                     )
                 }
             }
@@ -138,9 +144,11 @@ fun SubscribeScreen(
 @Composable
 private fun SourceRow(
     sub: RuleSubscription,
+    pendingVersion: String?,
     onToggle: (Boolean) -> Unit,
     onOpen: () -> Unit,
     onRetry: () -> Unit,
+    onUpdate: () -> Unit,
 ) {
     val p = LocalPalette.current
     val feedback = rememberTapFeedback()
@@ -196,6 +204,22 @@ private fun SourceRow(
                             .padding(horizontal = AppSpace.s, vertical = 2.dp),
                     )
                 }
+                // 检查发现新版：只在检查后、更新前出现。检查不落盘，用户点这里才真正更新。
+                if (pendingVersion != null) {
+                    Spacer(Modifier.width(AppSpace.s))
+                    Text(
+                        text = "更新到 v$pendingVersion",
+                        style = AppType.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = p.tintText,
+                        modifier = Modifier
+                            .clip(RetryShape)
+                            .clickable(role = Role.Button) {
+                                feedback.tap()
+                                onUpdate()
+                            }
+                            .padding(horizontal = AppSpace.s, vertical = 2.dp),
+                    )
+                }
             }
         }
         Spacer(Modifier.width(AppSpace.s))
@@ -221,12 +245,28 @@ private fun SourceRow(
 }
 
 /** 一行状态说明。技术字段（版本/条数）只在生效时带一个条数，其余都进详情。 */
-private fun statusOf(sub: RuleSubscription): String = when {
-    !sub.enabled && sub.lastError != null -> "已停用 · 上次更新失败"
-    !sub.enabled -> "已停用"
-    sub.lastError != null -> "更新失败 · ${sub.lastError}"
-    sub.ruleCount > 0 -> "生效中 · ${sub.ruleCount} 条规则"
-    else -> "生效中"
+/**
+ * 一行状态：停用 / 失败优先，其余显示版本 · 条数 · 上次检查时间。
+ *
+ * 不显示「有新版本」——fetch 成功就会直接落盘更新，检查完即最新，
+ * 这个状态没有停留窗口。用户真正需要的是「当前版本是什么」和「多久没检查了」。
+ */
+private fun statusOf(sub: RuleSubscription): String {
+    if (!sub.enabled) {
+        return if (sub.lastError != null) "已停用 · 上次更新失败" else "已停用"
+    }
+    if (sub.lastError != null) return "更新失败 · ${sub.lastError}"
+
+    return buildString {
+        if (sub.version != null) {
+            append("v").append(sub.version)
+            if (sub.ruleCount > 0) append(" · ").append(sub.ruleCount).append(" 条")
+            append(" · ")
+        } else {
+            append("生效中 · ")
+        }
+        append(if (sub.lastCheckedAt > 0) relativeTime(sub.lastCheckedAt) else "从未检查")
+    }
 }
 
 private val RetryShape = RoundedCornerShape(8.dp)

@@ -150,13 +150,16 @@ jobs:
           CODE=$(grep -oP 'versionCode = \K\d+' app/build.gradle.kts | head -1)
           TAG="v${VER}+${CODE}"
           echo "发布 tag: $TAG"
+          # 发行说明从 CHANGELOG.md 对应版本段落读取，保证每次发版正文正规、写清改动。
+          # 没写 CHANGELOG 时脚本会给兜底说明，不会让 release 空着。
+          NOTES=$(python3 scripts/release_notes.py "$TAG")
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES"
             gh release upload "$TAG" "$APK" --clobber
           else
             gh release create "$TAG" "$APK" \
               --title "续看 $VER" \
-              --notes "正式版。包名 com.xukan.app，与调试版可共存。" \
-              --generate-notes
+              --notes "$NOTES"
           fi
           echo "正式版下载：https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/app-release.apk"
 

@@ -22,6 +22,7 @@ object RuleStore {
     const val OFFICIAL_ID = "com.phoenix.read"
     const val OFFICIAL_URL_PRIMARY =
         "https://cdn.jsdelivr.net/gh/20f11c/xukan@main/rules/com.phoenix.read.json"
+    /** 官方源的 raw 镜像。实际取源时由 [candidateUrls] 自动推导，这里保留作对照说明。 */
     const val OFFICIAL_URL_FALLBACK =
         "https://raw.githubusercontent.com/20f11c/xukan/main/rules/com.phoenix.read.json"
 
@@ -77,26 +78,43 @@ object RuleStore {
      * 失败用 [Result] 表达而不是异常，调用方据此更新 `lastError` 并继续用旧缓存。
      */
     fun fetch(ctx: Context, sub: RuleSubscription): Result<RulePackage> = runCatching {
-        var raw = downloadWithFallback(sub.url)
-        // CDN 可能返回 200 + 旧内容（jsDelivr 按路径缓存，文件内容更新不刷新）。
-        // 这种情况下第一次拉到的版本和本地缓存一样、但源文件其实已经更新了。
-        // 对策：如果拿到的内容版本 <= 缓存版本，就再从 GitHub API 直取一次，取到更新的才用。
         val cachedVersion = runCatching { cached(ctx, sub.id)?.version }.getOrNull()
-        val firstVersion = runCatching { parsePackage(apiText(raw))?.version }.getOrNull()
-        if (cachedVersion != null && firstVersion != null &&
-            compareVersion(firstVersion, cachedVersion) <= 0
-        ) {
-            val api = githubApiUrlFor(sub.url)
-            if (api != null) {
-                runCatching { download(api) }.getOrNull()?.let { alt ->
-                    val altVersion = runCatching { parsePackage(apiText(alt))?.version }.getOrNull()
-                    if (altVersion != null && compareVersion(altVersion, firstVersion) > 0) {
-                        raw = alt
-                    }
-                }
+
+        // 三级取源，按优先级依次尝试，任何一级拿到「比缓存新」的内容就停止。
+        //   1. 用户填的地址（通常是 jsDelivr）—— 快，但按路径缓存，可能返回 200 + 旧内容
+        //   2. raw.githubusercontent —— 无缓存，国内需要代理，是 jsDelivr 的镜像
+        //   3. api.github.com/contents —— 不走 CDN，最可靠，作为最后保障
+        // 不能只看 HTTP 是否成功：jsDelivr 缓存命中时也是 200，所以必须比版本号。
+        var best: String? = null
+        var bestVersion: String? = null
+        var lastError: String? = null
+
+        for (candidate in candidateUrls(sub.url)) {
+            val body = runCatching { download(candidate) }.getOrElse { e ->
+                lastError = e.message ?: "下载失败"
+                continue
             }
+            val text = apiText(body)
+            val version = runCatching { parsePackage(text)?.version }.getOrNull()
+            if (version == null) {
+                // 解析失败（拿到错误页 / 不完整内容），换下一个源
+                lastError = "规则包不合法"
+                continue
+            }
+            // 第一份内容先接住；后面只有拿到更高版本才替换
+            if (best == null) {
+                best = body
+                bestVersion = version
+            } else if (compareVersion(version, bestVersion!!) > 0) {
+                best = body
+                bestVersion = version
+            }
+            // 已经不比缓存旧了，没必要再试后面的源
+            if (cachedVersion == null || compareVersion(version, cachedVersion) > 0) break
         }
-        val text = apiText(raw)
+
+        val chosen = best ?: throw IOException(lastError ?: "下载失败")
+        val text = apiText(chosen)
         val parsed = parsePackage(text)
             ?: throw IOException("规则包不合法：schemaVersion、必填字段或规则数超限")
         val now = System.currentTimeMillis()
@@ -104,6 +122,59 @@ object RuleStore {
         runCatching { writeCache(ctx, sub.id, text, now) }
         parsed.copy(fetchedAt = now)
     }
+
+    /**
+     * 一个订阅地址对应的候选源，按优先级排列。
+     *
+     * jsDelivr 与 raw 是同一份文件的镜像，API 是最后的保障 —— 三者都指向同一个仓库路径，
+     * 所以内容应当一致；不一致时说明前者缓存了旧版，由 [fetch] 按版本号择优。
+     */
+    private fun candidateUrls(url: String): List<String> {
+        val out = ArrayList<String>()
+        out.add(url)
+        val gh = githubPathOf(url) ?: return out
+        val (owner, repo, ref, path) = gh
+        val rawUrl = "https://raw.githubusercontent.com/$owner/$repo/$ref/$path"
+        if (rawUrl != url) out.add(rawUrl)
+        val apiUrl = "https://api.github.com/repos/$owner/$repo/contents/$path?ref=$ref"
+        if (apiUrl != url) out.add(apiUrl)
+        return out
+    }
+
+    /** 从 jsDelivr / raw 地址解析出 (owner, repo, ref, path)；非 GitHub 地址返回 null。 */
+    private fun githubPathOf(url: String): GithubPath? = try {
+        val u = java.net.URI(url)
+        val host = u.host.orEmpty()
+        val segs = u.path.trim('/').split('/')
+        when {
+            host.endsWith("jsdelivr.net") && segs.size >= 4 && segs[0] == "gh" -> {
+                val repoRef = segs[2]
+                val at = repoRef.indexOf('@')
+                GithubPath(
+                    owner = segs[1],
+                    repo = if (at >= 0) repoRef.substring(0, at) else repoRef,
+                    ref = if (at >= 0) repoRef.substring(at + 1) else "main",
+                    path = segs.drop(3).joinToString("/"),
+                )
+            }
+            host == "raw.githubusercontent.com" && segs.size >= 4 -> GithubPath(
+                owner = segs[0],
+                repo = segs[1],
+                ref = segs[2],
+                path = segs.drop(3).joinToString("/"),
+            )
+            else -> null
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private data class GithubPath(
+        val owner: String,
+        val repo: String,
+        val ref: String,
+        val path: String,
+    )
 
     /** GitHub API 的 contents 响应是 base64 包着的；普通规则包原样返回。 */
     private fun apiText(raw: String): String =
@@ -137,60 +208,6 @@ object RuleStore {
 
     // ---------------------------------------------------------- transport
 
-    private fun downloadWithFallback(url: String): String {
-        val first = runCatching { download(url) }
-        first.getOrNull()?.let { return it }
-        // 官方主地址额外回退 raw（同一份文件的镜像）
-        if (url == OFFICIAL_URL_PRIMARY) {
-            return download(OFFICIAL_URL_FALLBACK)
-        }
-        // 其它地址（含第三方源）：回退到 GitHub API 取同一路径的文件。
-        // 这条路不经过 jsDelivr 之类的 CDN，能绕开「CDN 返回 200 + 旧内容」的缓存问题。
-        val api = githubApiUrlFor(url) ?: run {
-            val cause = first.exceptionOrNull()?.message ?: "未知错误"
-            throw IOException("下载失败：$cause")
-        }
-        runCatching { download(api) }.onSuccess { return it }
-        val cause = first.exceptionOrNull()?.message ?: "未知错误"
-        throw IOException("下载失败：$cause")
-    }
-
-    /**
-     * 把 `cdn.jsdelivr.net/gh/<owner>/<repo>@<ref>/<path>` 或
-     * `raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>` 转成 GitHub API 地址：
-     * `https://api.github.com/repos/<owner>/<repo>/contents/<path>?ref=<ref>`。
-     *
-     * API 返回 JSON（content 字段是 base64），所以回退路径拿到后要再解一层。
-     * 非 GitHub 地址返回 null，不回退。
-     */
-    private fun githubApiUrlFor(url: String): String? = try {
-        val u = java.net.URI(url)
-        val host = u.host.orEmpty()
-        val segs = u.path.trim('/').split('/')
-        when {
-            host.endsWith("jsdelivr.net") && segs.size >= 4 && segs[0] == "gh" -> {
-                val owner = segs[1]
-                val repoRef = segs[2]
-                val at = repoRef.indexOf('@')
-                val repo = if (at >= 0) repoRef.substring(0, at) else repoRef
-                val ref = if (at >= 0) repoRef.substring(at + 1) else "main"
-                val path = segs.drop(3).joinToString("/")
-                "https://api.github.com/repos/$owner/$repo/contents/$path?ref=$ref"
-            }
-            host == "raw.githubusercontent.com" && segs.size >= 4 -> {
-                val owner = segs[0]
-                val repo = segs[1]
-                val ref = segs[2]
-                val path = segs.drop(3).joinToString("/")
-                "https://api.github.com/repos/$owner/$repo/contents/$path?ref=$ref"
-            }
-            else -> null
-        }
-    } catch (_: Exception) {
-        null
-    }
-
-    /** GitHub API 的 contents 响应：`{"content":"<base64>","encoding":"base64"}`。 */
     /** 版本号按段比较：1.10.0 > 1.9.0。非数字段按 0 处理。 */
     private fun compareVersion(a: String, b: String): Int {
         val va = a.split('.').mapNotNull { it.toIntOrNull() }

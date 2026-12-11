@@ -29,8 +29,8 @@ val RELEASE_VERSION_CODE = 23
  * 与 PackageManager / 更新器读到的一致。改调试版版本时同步改这里和 suffix。
  * 用点号分隔（不用 - 和括号），让更新器的版本解析正则也能完整读取。
  */
-val DEBUG_VERSION_NAME = "1.0.22.debug24"
-val DEBUG_VERSION_CODE = 24
+val DEBUG_VERSION_NAME = "1.0.22.debug25"
+val DEBUG_VERSION_CODE = 25
 
 /**
  * 正式版签名配置。凭据放 `keystore.properties`（已 gitignore，**必须自行备份**：

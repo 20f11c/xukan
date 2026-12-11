@@ -61,9 +61,11 @@ import com.xukan.app.ui.home.StatItem
 import com.xukan.app.ui.kit.AppTab
 import com.xukan.app.ui.kit.BottomNav
 import com.xukan.app.ui.kit.ConfirmDialog
+import com.xukan.app.ui.settings.AdaptedApp
 import com.xukan.app.ui.settings.DiagState
 import com.xukan.app.ui.settings.DiagnosticsScreen
 import com.xukan.app.ui.settings.LogScreen
+import com.xukan.app.ui.settings.RewardSheet
 import com.xukan.app.ui.settings.SettingsScreen
 import com.xukan.app.ui.subscribe.AddSubscriptionSheet
 import com.xukan.app.ui.subscribe.SubscribeScreen
@@ -166,14 +168,22 @@ private fun RootApp(initialExtra: String?) {
     var packages by remember { mutableStateOf<Map<String, RulePackage?>>(emptyMap()) }
 
     // 适配哪些应用由规则包决定：规则里声明了哪些 packageName，就检查哪些
-    val adaptedPackages = remember(packages) {
+    // 每行同时带规则包更新时间（fetchedAt）和项目地址（homepage），设置页展示。
+    val adaptedApps = remember(packages) {
         packages.values.filterNotNull()
-            .map { it.packageName }
-            .filter { it.isNotBlank() }
-            .distinct()
+            .filter { it.packageName.isNotBlank() }
+            .distinctBy { it.packageName }
+            .map { pkg ->
+                AdaptedApp(
+                    label = AppIcons.label(ctx, pkg.packageName, pkg.packageName),
+                    packageName = pkg.packageName,
+                    updatedAt = pkg.fetchedAt,
+                    homepage = pkg.homepage,
+                )
+            }
     }
-    val adaptedLabels = remember(tick, adaptedPackages) {
-        adaptedPackages.map { AppIcons.label(ctx, it, it) }
+    val adaptedPackages = remember(adaptedApps) {
+        adaptedApps.map { it.packageName }
     }
     val targetInstalled = remember(tick, adaptedPackages) {
         adaptedPackages.ifEmpty { listOf(FALLBACK_TARGET_PKG) }.any { isInstalled(ctx, it) }
@@ -193,6 +203,7 @@ private fun RootApp(initialExtra: String?) {
     var availableUpdate by remember { mutableStateOf<Updater.Release?>(null) }
     // 应用内下载状态：null = 没在下载；非 null = 正在下载/完成/失败
     var downloadState by remember { mutableStateOf<Updater.DownloadResult?>(null) }
+    var showReward by remember { mutableStateOf(false) }
     var devLogEnabled by remember { mutableStateOf(DevLog.isEnabled(ctx)) }
 
     var logCount by remember { mutableLongStateOf(0L) }
@@ -466,7 +477,8 @@ private fun RootApp(initialExtra: String?) {
                 },
                 checkingUpdate = checkingUpdate,
                 versionName = BuildConfig.VERSION_NAME,
-                adaptedApps = adaptedLabels,
+                adaptedApps = adaptedApps,
+                onOpenReward = { showReward = true },
                 developer = "@20f11c",
                 repository = "https://github.com/20f11c/xukan",
                 onOpenDeveloper = { openUrl(ctx, "https://github.com/20f11c") },
@@ -684,6 +696,8 @@ private fun RootApp(initialExtra: String?) {
                 onSelect = { navigateTo(routeOf(it)) },
             )
         }
+
+        RewardSheet(visible = showReward, onDismiss = { showReward = false })
 
         AddSubscriptionSheet(
             visible = showAddSheet,

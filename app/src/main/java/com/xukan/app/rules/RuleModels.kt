@@ -117,4 +117,6 @@ data class RulePackage(
     val warnings: List<String> = emptyList(),
     /** 本地缓存写入时间；从磁盘读出来时由 `<subId>.meta` 补齐。 */
     val fetchedAt: Long = 0L,
+    /** 规则包声明的项目地址（homepage），设置页「已适配应用」每行点进去用。 */
+    val homepage: String? = null,
 )

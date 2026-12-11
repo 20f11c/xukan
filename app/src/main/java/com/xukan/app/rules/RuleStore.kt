@@ -433,6 +433,7 @@ object RuleStore {
             signed = !root.isNull("signature"),
             warnings = warnings,
             fetchedAt = 0L,
+            homepage = root.textOrNull("homepage"),
         )
     }
 

@@ -88,10 +88,10 @@ object Updater {
             if (apkUrl.isBlank()) return@withContext null
 
             val current = currentVersion(ctx)
-            val body = root.optString("body", "")
+            val releaseNotes = root.optString("body", "")
             // 优先读 release body 里的版本标记（调试包的 tag 固定是 "debug"，不能当版本用）；
             // 正式版的 tag 形如 v1.0.8+9，可以直接解析。
-            val incoming = parseBodyVersion(body) ?: parseVersion(tag)
+            val incoming = parseBodyVersion(releaseNotes) ?: parseVersion(tag)
             val newer = incoming.first > current.first ||
                 (incoming.first == current.first && compareVer(incoming.second, current.second) > 0)
             if (!newer) return@withContext null
@@ -102,7 +102,7 @@ object Updater {
                 versionName = incoming.second,
                 versionCode = incoming.first,
                 apkUrl = apkUrl,
-                notes = body.take(300),
+                notes = releaseNotes.take(300),
             )
         } catch (_: Exception) {
             null // 网络失败静默忽略，不打扰用户

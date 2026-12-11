@@ -7,6 +7,27 @@ plugins {
 }
 
 /**
+ * 两条独立的版本线（正式版 / 调试版）。
+ *
+ * 之所以分开：调试版跟着日常改动走，每次改代码就 +1；正式版只在 dev 合并到 main
+ * 决定发布时 +1。共用一套版本号会让「调试版发了 20 次」把正式版版本号也顶上去，
+ * 发布时必须人为挑一个数字，容易乱。
+ *
+ * CI 读版本时也读这两个常量：
+ * - debug release 的 xukan-version/code 读 DEBUG_*（调试版更新器用）
+ * - 正式版 release 的 tag 读 RELEASE_*（正式版更新器用）
+ *
+ * 发版规则：
+ * - 改了代码、只在 dev 验证 → DEBUG_VERSION_CODE +1，必要时 DEBUG_VERSION_NAME +0.0.1
+ * - dev 合并到 main 发布正式版 → RELEASE_VERSION_CODE +1，RELEASE_VERSION_NAME +0.0.1，
+ *   并在 CHANGELOG.md 补对应版本段落
+ */
+val RELEASE_VERSION_NAME = "1.0.22"
+val RELEASE_VERSION_CODE = 23
+val DEBUG_VERSION_NAME = "1.0.23"
+val DEBUG_VERSION_CODE = 24
+
+/**
  * 正式版签名配置。凭据放 `keystore.properties`（已 gitignore，**必须自行备份**：
  * 丢了就无法给已安装的用户发升级包，签名不一致会直接装不上）。
  * 文件不存在时 release 仍可编译，只是产出未签名包 —— 方便别人拉代码就能跑。
@@ -25,8 +46,26 @@ android {
         applicationId = "com.xukan.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.0.22"
+        // 默认用正式版版本；debug 版在下方 applicationVariants 里覆盖成独立版本线。
+        versionCode = RELEASE_VERSION_CODE
+        versionName = RELEASE_VERSION_NAME
+    }
+
+    /**
+     * debug 版使用独立的版本线：每次改代码就 +1，和正式版解耦。
+     *
+     * 只覆盖 APK output 的 versionCode；versionName 走 buildTypes.debug 里的
+     * versionNameSuffix（由 CI 注入 DEBUG_VERSION_NAME）。这样 BuildConfig 和
+     * PackageManager 读到的版本号都是调试版自己的。
+     */
+    applicationVariants.configureEach {
+        if (buildType.name == "debug") {
+            outputs.configureEach {
+                @Suppress("DEPRECATION")
+                (this as? com.android.build.gradle.internal.api.ApkVariantOutputImpl)
+                    ?.versionCodeOverride = DEBUG_VERSION_CODE
+            }
+        }
     }
 
     signingConfigs {
@@ -75,7 +114,9 @@ android {
             // 与正式版彻底分开：包名和名字都带后缀，两个版本可以同时装在手机上，
             // 无障碍设置里也能一眼分清哪个是哪个。
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            // 调试版单独一条版本线：用 -debug 后缀和 versionCode override 与正式版区分。
+            // 完整版本名 = RELEASE_VERSION_NAME + 本后缀，例如 "1.0.22-debug.d24"。
+            versionNameSuffix = "-debug.d$DEBUG_VERSION_CODE"
             // CI 上换成固定签名，新包可以直接覆盖旧包
             signingConfigs.findByName("ci")?.let { signingConfig = it }
         }

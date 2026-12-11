@@ -113,9 +113,10 @@ jobs:
           TAG=debug
           # 调试包的 tag 是固定的 "debug"，不是版本号，所以版本信息写进 body：
           # 更新器解析 xukan-version / xukan-code 两行来判断是否有新版。
-          VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
-          CODE=$(grep -oP 'versionCode = \K\d+' app/build.gradle.kts | head -1)
-          BODY="dev 分支每次构建覆盖同一个包。带 .debug 后缀，可与正式版共存。
+          # 调试版和正式版是两条独立版本线，这里读 DEBUG_* 常量，不能读 defaultConfig。
+          VER=$(grep -oP 'val DEBUG_VERSION_NAME = "\K[^"]+' app/build.gradle.kts | head -1)
+          CODE=$(grep -oP 'val DEBUG_VERSION_CODE = \K\d+' app/build.gradle.kts | head -1)
+          BODY="dev 分支每次构建覆盖同一个包。带 .debug 后缀，可与正式版共存。调试版版本独立于正式版，按日常改动递增。
 
           xukan-version: ${VER}
           xukan-code: ${CODE}"
@@ -145,9 +146,9 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           BT=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK" | head -6
-          # 从 gradle 读版本：v1.0.1+2 这样的 tag 让 App 能正确比较版本码
-          VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
-          CODE=$(grep -oP 'versionCode = \K\d+' app/build.gradle.kts | head -1)
+          # 从 gradle 读正式版版本常量（与调试版独立）：v1.0.1+2 这样的 tag 让 App 能正确比较版本码
+          VER=$(grep -oP 'val RELEASE_VERSION_NAME = "\K[^"]+' app/build.gradle.kts | head -1)
+          CODE=$(grep -oP 'val RELEASE_VERSION_CODE = \K\d+' app/build.gradle.kts | head -1)
           TAG="v${VER}+${CODE}"
           echo "发布 tag: $TAG"
           # 发行说明从 CHANGELOG.md 对应版本段落读取，保证每次发版正文正规、写清改动。

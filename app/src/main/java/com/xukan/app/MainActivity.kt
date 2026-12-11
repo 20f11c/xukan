@@ -48,6 +48,7 @@ import com.xukan.app.ui.home.PermissionRow
 import com.xukan.app.ui.home.StatItem
 import com.xukan.app.ui.kit.AppTab
 import com.xukan.app.ui.kit.BottomNav
+import com.xukan.app.ui.kit.ConfirmDialog
 import com.xukan.app.ui.settings.DiagState
 import com.xukan.app.ui.settings.DiagnosticsScreen
 import com.xukan.app.ui.settings.LogScreen
@@ -62,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.xukan.app.updater.Updater
 import com.xukan.app.util.relativeTime
 import java.util.Locale
 
@@ -172,6 +174,8 @@ private fun RootApp(initialExtra: String?) {
     var addUrl by remember { mutableStateOf("") }
     var addError by remember { mutableStateOf<String?>(null) }
     var ruleOverridesVersion by remember { mutableIntStateOf(0) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<Updater.Release?>(null) }
     var devLogEnabled by remember { mutableStateOf(DevLog.isEnabled(ctx)) }
     var logCount by remember { mutableLongStateOf(0L) }
 
@@ -192,6 +196,14 @@ private fun RootApp(initialExtra: String?) {
         while (true) {
             logCount = withContext(Dispatchers.IO) { DevLog.rowCount() }
             delay(2000)
+        }
+    }
+
+    // 启动后台检查更新：每天一次，静默；有新版本弹提示
+    LaunchedEffect(Unit) {
+        if (Updater.shouldAutoCheck(ctx)) {
+            val r = Updater.check(ctx)
+            if (r != null) availableUpdate = r
         }
     }
 
@@ -398,6 +410,19 @@ private fun RootApp(initialExtra: String?) {
                 },
                 onOpenLog = { push(ROUTE_LOG) },
                 onOpenDiagnostics = { push(ROUTE_DIAG) },
+                onCheckUpdate = {
+                    checkingUpdate = true
+                    scope.launch {
+                        val r = Updater.check(ctx)
+                        checkingUpdate = false
+                        if (r != null) {
+                            availableUpdate = r
+                        } else {
+                            toast(ctx, "已是最新版本")
+                        }
+                    }
+                },
+                checkingUpdate = checkingUpdate,
                 versionName = BuildConfig.VERSION_NAME,
                 adaptedApps = adaptedLabels,
                 developer = "@20f11c",
@@ -635,6 +660,19 @@ private fun RootApp(initialExtra: String?) {
                     }
                 }
             },
+        )
+
+        ConfirmDialog(
+            visible = availableUpdate != null,
+            title = "发现新版本 ${availableUpdate?.versionName ?: ""}",
+            message = (availableUpdate?.let { "tag ${it.tag}\n\n${it.notes}" } ?: "")
+                .ifBlank { "有新版本可用，是否下载并安装？" },
+            confirmLabel = "下载并安装",
+            onConfirm = {
+                availableUpdate?.let { Updater.download(ctx, it) }
+                availableUpdate = null
+            },
+            onDismiss = { availableUpdate = null },
         )
     }
 }

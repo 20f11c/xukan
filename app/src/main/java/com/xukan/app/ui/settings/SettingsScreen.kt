@@ -37,6 +37,8 @@ fun SettingsScreen(
     onDevLogToggle: (Boolean) -> Unit,
     onOpenLog: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    checkingUpdate: Boolean,
     versionName: String,
     adaptedApps: List<String>,
     developer: String,
@@ -75,6 +77,12 @@ fun SettingsScreen(
         SectionLabel("关于")
         Card {
             ListRow(title = "版本", value = versionName, showChevron = false)
+            Divider()
+            ListRow(
+                title = "检查更新",
+                value = if (checkingUpdate) "检查中…" else null,
+                onClick = onCheckUpdate,
+            )
             Divider()
             ListRow(
                 title = "已适配应用",

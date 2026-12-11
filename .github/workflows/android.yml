@@ -129,7 +129,11 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           BT=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK" | head -6
-          TAG=v1.0.0
+          # 从 gradle 读版本：v1.0.1+2 这样的 tag 让 App 能正确比较版本码
+          VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
+          CODE=$(grep -oP 'versionCode = \K\d+' app/build.gradle.kts | head -1)
+          TAG="v${VER}+${CODE}"
+          echo "发布 tag: $TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
           else

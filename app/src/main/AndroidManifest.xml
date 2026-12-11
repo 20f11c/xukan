@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- 拉规则包必需。以前是 mlkit 依赖顺带合进来的，删掉 OCR 后必须自己声明。 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 系统下载管理器：后台下载 APK，自带通知栏进度；不需要自己起前台服务。 -->
+    <uses-permission android:name="android.permission.DOWNLOAD_WITHOUT_NOTIFICATION" />
+    <!-- 安装 APK：Android 8+ 需要，最后一步系统安装器仍会要用户确认。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 适配任意应用需要能查询「目标包是否已安装」；Android 11+ 的包可见性限制会拦下未声明的包。
          本应用只侧载分发，不上架 Google Play（那边对 QUERY_ALL_PACKAGES 有单独审核）。 -->
     <uses-permission
@@ -66,5 +70,25 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keep the accessibility-driven short-drama auto-continue service alive in background" />
         </service>
+
+        <!-- 下载完成广播：App 被杀也能拉起安装界面 -->
+        <receiver
+            android:name=".updater.DownloadReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 更新 APK 的 file:// → content:// 共享，供系统安装器读取 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

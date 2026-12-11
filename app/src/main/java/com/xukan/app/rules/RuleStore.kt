@@ -77,14 +77,41 @@ object RuleStore {
      * 失败用 [Result] 表达而不是异常，调用方据此更新 `lastError` 并继续用旧缓存。
      */
     fun fetch(ctx: Context, sub: RuleSubscription): Result<RulePackage> = runCatching {
-        val raw = downloadWithFallback(sub.url)
-        val parsed = parsePackage(raw)
+        var raw = downloadWithFallback(sub.url)
+        // CDN 可能返回 200 + 旧内容（jsDelivr 按路径缓存，文件内容更新不刷新）。
+        // 这种情况下第一次拉到的版本和本地缓存一样、但源文件其实已经更新了。
+        // 对策：如果拿到的内容版本 <= 缓存版本，就再从 GitHub API 直取一次，取到更新的才用。
+        val cachedVersion = runCatching { cached(ctx, sub.id)?.version }.getOrNull()
+        val firstVersion = runCatching { parsePackage(apiText(raw))?.version }.getOrNull()
+        if (cachedVersion != null && firstVersion != null &&
+            compareVersion(firstVersion, cachedVersion) <= 0
+        ) {
+            val api = githubApiUrlFor(sub.url)
+            if (api != null) {
+                runCatching { download(api) }.getOrNull()?.let { alt ->
+                    val altVersion = runCatching { parsePackage(apiText(alt))?.version }.getOrNull()
+                    if (altVersion != null && compareVersion(altVersion, firstVersion) > 0) {
+                        raw = alt
+                    }
+                }
+            }
+        }
+        val text = apiText(raw)
+        val parsed = parsePackage(text)
             ?: throw IOException("规则包不合法：schemaVersion、必填字段或规则数超限")
         val now = System.currentTimeMillis()
         // 缓存写失败不影响这次结果：数据已经在手上，下次拉不到顶多重下一次。
-        runCatching { writeCache(ctx, sub.id, raw, now) }
+        runCatching { writeCache(ctx, sub.id, text, now) }
         parsed.copy(fetchedAt = now)
     }
+
+    /** GitHub API 的 contents 响应是 base64 包着的；普通规则包原样返回。 */
+    private fun apiText(raw: String): String =
+        if (raw.trimStart().startsWith("{") && raw.contains("\"content\"")) {
+            decodeApiContent(raw)
+        } else {
+            raw
+        }
 
     /**
      * 当前生效的规则：按订阅顺序拼接，未启用或没有缓存的订阅直接跳过。
@@ -113,15 +140,79 @@ object RuleStore {
     private fun downloadWithFallback(url: String): String {
         val first = runCatching { download(url) }
         first.getOrNull()?.let { return it }
-        // 只有「原样的官方主地址」才回退 raw。用户把地址改过（改名、换源、加参数）之后
-        // 还回退到官方文件，会出现「地址写着 A、数据其实来自 B」的假成功，必须让它如实报错。
-        if (url != OFFICIAL_URL_PRIMARY) {
+        // 官方主地址额外回退 raw（同一份文件的镜像）
+        if (url == OFFICIAL_URL_PRIMARY) {
+            return download(OFFICIAL_URL_FALLBACK)
+        }
+        // 其它地址（含第三方源）：回退到 GitHub API 取同一路径的文件。
+        // 这条路不经过 jsDelivr 之类的 CDN，能绕开「CDN 返回 200 + 旧内容」的缓存问题。
+        val api = githubApiUrlFor(url) ?: run {
             val cause = first.exceptionOrNull()?.message ?: "未知错误"
             throw IOException("下载失败：$cause")
         }
-        // jsDelivr 在部分网络下会 404 / 被限流；raw 是同一份文件的镜像，值得再试一次。
-        // 内容相同，所以解析失败不回退 —— 换个地址下载同样的字节没有意义。
-        return download(OFFICIAL_URL_FALLBACK)
+        runCatching { download(api) }.onSuccess { return it }
+        val cause = first.exceptionOrNull()?.message ?: "未知错误"
+        throw IOException("下载失败：$cause")
+    }
+
+    /**
+     * 把 `cdn.jsdelivr.net/gh/<owner>/<repo>@<ref>/<path>` 或
+     * `raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>` 转成 GitHub API 地址：
+     * `https://api.github.com/repos/<owner>/<repo>/contents/<path>?ref=<ref>`。
+     *
+     * API 返回 JSON（content 字段是 base64），所以回退路径拿到后要再解一层。
+     * 非 GitHub 地址返回 null，不回退。
+     */
+    private fun githubApiUrlFor(url: String): String? = try {
+        val u = java.net.URI(url)
+        val host = u.host.orEmpty()
+        val segs = u.path.trim('/').split('/')
+        when {
+            host.endsWith("jsdelivr.net") && segs.size >= 4 && segs[0] == "gh" -> {
+                val owner = segs[1]
+                val repoRef = segs[2]
+                val at = repoRef.indexOf('@')
+                val repo = if (at >= 0) repoRef.substring(0, at) else repoRef
+                val ref = if (at >= 0) repoRef.substring(at + 1) else "main"
+                val path = segs.drop(3).joinToString("/")
+                "https://api.github.com/repos/$owner/$repo/contents/$path?ref=$ref"
+            }
+            host == "raw.githubusercontent.com" && segs.size >= 4 -> {
+                val owner = segs[0]
+                val repo = segs[1]
+                val ref = segs[2]
+                val path = segs.drop(3).joinToString("/")
+                "https://api.github.com/repos/$owner/$repo/contents/$path?ref=$ref"
+            }
+            else -> null
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** GitHub API 的 contents 响应：`{"content":"<base64>","encoding":"base64"}`。 */
+    /** 版本号按段比较：1.10.0 > 1.9.0。非数字段按 0 处理。 */
+    private fun compareVersion(a: String, b: String): Int {
+        val va = a.split('.').mapNotNull { it.toIntOrNull() }
+        val vb = b.split('.').mapNotNull { it.toIntOrNull() }
+        for (i in 0 until maxOf(va.size, vb.size)) {
+            val x = va.getOrElse(i) { 0 }
+            val y = vb.getOrElse(i) { 0 }
+            if (x != y) return x - y
+        }
+        return 0
+    }
+
+    private fun decodeApiContent(raw: String): String {
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return raw
+        val content = obj.optString("content", "")
+        if (content.isBlank()) return raw
+        return runCatching {
+            String(
+                android.util.Base64.decode(content.replace("\n", ""), android.util.Base64.DEFAULT),
+                Charsets.UTF_8,
+            )
+        }.getOrElse { raw }
     }
 
     private fun download(url: String): String {

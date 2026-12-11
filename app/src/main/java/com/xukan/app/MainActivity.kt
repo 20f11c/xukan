@@ -36,6 +36,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.xukan.app.accessibility.A11yState
 import com.xukan.app.accessibility.AutoPlayAccessibilityService
 import com.xukan.app.rules.RuleEngine
+import com.xukan.app.rules.RuleOverrideStore
 import com.xukan.app.rules.RulePackage
 import com.xukan.app.rules.RuleStore
 import com.xukan.app.rules.RuleSubscription
@@ -54,6 +55,7 @@ import com.xukan.app.ui.settings.SettingsScreen
 import com.xukan.app.ui.subscribe.AddSubscriptionSheet
 import com.xukan.app.ui.subscribe.SubscribeScreen
 import com.xukan.app.ui.subscribe.SubscriptionDetailScreen
+import com.xukan.app.ui.subscribe.RulesScreen
 import com.xukan.app.ui.theme.AppTheme
 import com.xukan.app.ui.theme.LocalPalette
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +93,7 @@ private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_DIAG = "diag"
 private const val ROUTE_LOG = "log"
 private const val DETAIL_PREFIX = "detail|"
+private const val RULES_PREFIX = "rules|"
 
 private fun routeFor(extra: String?): String = when (extra?.lowercase(Locale.US)) {
     "subscribe" -> ROUTE_SOURCES
@@ -101,7 +104,7 @@ private fun routeFor(extra: String?): String = when (extra?.lowercase(Locale.US)
 }
 
 private fun tabOf(route: String): AppTab = when {
-    route == ROUTE_SOURCES || route.startsWith(DETAIL_PREFIX) -> AppTab.Sources
+    route == ROUTE_SOURCES || route.startsWith(DETAIL_PREFIX) || route.startsWith(RULES_PREFIX) -> AppTab.Sources
     route == ROUTE_SETTINGS || route == ROUTE_DIAG || route == ROUTE_LOG -> AppTab.Settings
     else -> AppTab.Home
 }
@@ -168,6 +171,7 @@ private fun RootApp(initialExtra: String?) {
     var editingSubId by remember { mutableStateOf<String?>(null) }
     var addUrl by remember { mutableStateOf("") }
     var addError by remember { mutableStateOf<String?>(null) }
+    var ruleOverridesVersion by remember { mutableIntStateOf(0) }
     var devLogEnabled by remember { mutableStateOf(DevLog.isEnabled(ctx)) }
     var logCount by remember { mutableLongStateOf(0L) }
 
@@ -200,6 +204,12 @@ private fun RootApp(initialExtra: String?) {
                 packages = packages + (sub.id to pkg)
                 RuleEngine.invalidate()
                 sub.copy(
+                    // 名字还是域名（自动生成的）时，换成规则包自己的名字（如「抖音」）
+                    name = if (sub.name.isBlank() || sub.name == hostNameOf(sub.url)) {
+                        pkg.name
+                    } else {
+                        sub.name
+                    },
                     version = pkg.version,
                     ruleCount = pkg.rules.size,
                     minAppVersion = pkg.minAppVersion,
@@ -429,6 +439,46 @@ private fun RootApp(initialExtra: String?) {
                 bottomInset = bottomInset,
             )
 
+            route.startsWith(RULES_PREFIX) -> {
+                val id = route.removePrefix(RULES_PREFIX)
+                val sub = subscriptions.firstOrNull { it.id == id }
+                if (sub == null) {
+                    LaunchedEffect(id) { pop() }
+                } else {
+                    val overrides = remember(sub.id, ruleOverridesVersion) {
+                        RuleOverrideStore.load(ctx, sub.id)
+                    }
+                    RulesScreen(
+                        subName = sub.name,
+                        pkg = packages[sub.id],
+                        overrides = overrides,
+                        onBack = { pop() },
+                        onSave = { ruleId, anyWords, regexWords ->
+                            val next = overrides.toMutableMap().apply {
+                                put(
+                                    ruleId,
+                                    RuleOverrideStore.Override(
+                                        any = anyWords,
+                                        regex = regexWords,
+                                    ),
+                                )
+                            }
+                            RuleOverrideStore.save(ctx, sub.id, next)
+                            ruleOverridesVersion++
+                            RuleEngine.invalidate()
+                            toast(ctx, "规则已保存")
+                        },
+                        onResetAll = {
+                            RuleOverrideStore.clear(ctx, sub.id)
+                            ruleOverridesVersion++
+                            RuleEngine.invalidate()
+                            toast(ctx, "已恢复原始规则")
+                        },
+                        bottomInset = bottomInset,
+                    )
+                }
+            }
+
             route == ROUTE_LOG -> LogScreen(
                 enabled = devLogEnabled,
                 onToggle = { on ->
@@ -493,6 +543,7 @@ private fun RootApp(initialExtra: String?) {
                                 checkingOne = false
                             }
                         },
+                        onViewRules = { push(RULES_PREFIX + sub.id) },
                         onEdit = {
                             editingSubId = sub.id
                             addUrl = sub.url

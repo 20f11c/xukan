@@ -55,6 +55,7 @@ fun SubscriptionDetailScreen(
     onToggle: (Boolean) -> Unit,
     onAutoUpdateChange: (Boolean) -> Unit,
     onCheckNow: () -> Unit,
+    onViewRules: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
     bottomInset: Dp,
@@ -169,6 +170,12 @@ fun SubscriptionDetailScreen(
                 title = "立即检查更新",
                 value = if (checking) "检查中…" else null,
                 onClick = onCheckNow,
+            )
+            Divider()
+            ListRow(
+                title = "查看 / 编辑规则",
+                subtitle = "查看每条规则的判据与动作，可修改关键词",
+                onClick = onViewRules,
             )
             Divider()
             ListRow(

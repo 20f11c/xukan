@@ -324,7 +324,20 @@ object RuleEngine {
                     ?: (if (sub.id == RuleStore.OFFICIAL_ID) RuleStore.builtIn(ctx) else null)
                     ?: continue
                 if (!versionAtLeast(pkg.minAppVersion)) continue
-                pkg.rules.forEach { out.add(Compiled(sub.id, pkg.packageName, it)) }
+                // 套用用户本地编辑过的判据；未改过的规则保持源里的原样
+                val overrides = RuleOverrideStore.load(ctx, sub.id)
+                pkg.rules.forEach { spec ->
+                    val edited = overrides[spec.id]
+                    val effective = if (edited == null) {
+                        spec
+                    } else {
+                        spec.copy(
+                            any = edited.any.ifEmpty { spec.any },
+                            regex = edited.regex.ifEmpty { spec.regex },
+                        )
+                    }
+                    out.add(Compiled(sub.id, pkg.packageName, effective))
+                }
             }
         }
         compiled = out

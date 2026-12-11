@@ -298,6 +298,7 @@ object RuleStore {
             // 负的冷却/确认时长没有语义，夹到 0，免得引擎那边再判一次。
             cooldownMs = obj.optLong("cooldownMs", DEFAULT_COOLDOWN_MS).coerceAtLeast(0L),
             confirmMs = obj.optLong("confirmMs", 0L).coerceAtLeast(0L),
+            skipGuardrails = obj.optBoolean("skipGuardrails", false),
             note = obj.textOrNull("note") ?: "",
         )
     }

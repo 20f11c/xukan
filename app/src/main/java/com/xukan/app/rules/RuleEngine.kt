@@ -80,10 +80,12 @@ object RuleEngine {
             val spec = rule.spec
 
             // 护栏 1：列表页（首页/详情/剧场）不触发任何动作，避免误点导航
-            if (listing) continue
+            // 抖音这类信息流 App 顶部必有「推荐/搜索」，规则显式声明 skipGuardrails 时跳过
+            if (listing && !spec.skipGuardrails) continue
 
             // 护栏 2：正剧保护。只有 immediate 的规则（片尾）能越过它
-            if (hasControls && !spec.immediate) continue
+            // 抖音侧边必有「评论/收藏/分享」，同样按 skipGuardrails 跳过
+            if (hasControls && !spec.immediate && !spec.skipGuardrails) continue
 
             // 护栏 3：倒计时窗口内不滑动（点击「跳过」仍然允许）
             if (countdown != null && spec.action.startsWith("swipe")) continue

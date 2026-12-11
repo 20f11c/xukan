@@ -64,6 +64,13 @@ data class RuleSpec(
     val cooldownMs: Long = 1500L,
     /** 条件需持续成立多久才算命中，0 = 立即命中。 */
     val confirmMs: Long = 0L,
+    /**
+     * true = 跳过「列表页 / 正剧播放」两道通用护栏。
+     * 这两道护栏是按短剧 App 的词汇设计的（推荐/首页=列表，倍速/选集=正剧），
+     * 抖音等信息流 App 顶部必有「推荐/搜索」、侧边必有「评论/分享」，
+     * 套用会导致规则永远不触发。只在规则显式声明时跳过，红果规则不受影响。
+     */
+    val skipGuardrails: Boolean = false,
     val note: String = "",
 )
 

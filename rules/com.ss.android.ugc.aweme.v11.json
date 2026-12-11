@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "抖音",
   "package": "com.ss.android.ugc.aweme",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "minAppVersion": "1.0.0",
   "homepage": "https://github.com/20f11c/xukan",
   "rules": [
@@ -11,22 +11,28 @@
       "note": "任意话题标签后跟平台「广告」标识（#任意话题 + 空格 + 广告）→ 上滑划走。话题用通配匹配，不绑定任何具体词；要求广告为独立标识，避免评论区偶然提到「广告」误判；confirmMs 要求持续显示。",
       "type": "pageText",
       "anchor": {
-        "regex": ["#[^#\\s]+\\s+广告"]
+        "regex": [
+          "#[^#\\s]+\\s+广告"
+        ]
       },
       "action": "swipeUp",
-      "confirmMs": 1500,
-      "cooldownMs": 2000
+      "confirmMs": 800,
+      "cooldownMs": 2000,
+      "skipGuardrails": true
     },
     {
       "id": "dy-price-drop-promo",
       "note": "商品降价促销（已降价XX元）→ 上滑划走。该文案是完整节点，直接匹配金额即可；不要匹配「为你推荐」——它被抖音拆成逐字节点，拼出来是「为 你 推 荐」（带空格）。",
       "type": "pageText",
       "anchor": {
-        "regex": ["已降价[\\d.]+元"]
+        "regex": [
+          "已降价[\\d.]+元"
+        ]
       },
       "action": "swipeUp",
-      "confirmMs": 1000,
-      "cooldownMs": 2000
+      "confirmMs": 800,
+      "cooldownMs": 2000,
+      "skipGuardrails": true
     }
   ]
 }

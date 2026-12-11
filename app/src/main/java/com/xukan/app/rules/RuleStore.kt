@@ -8,6 +8,10 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /**
  * 规则包的拉取、解析与磁盘缓存。
@@ -32,6 +36,8 @@ object RuleStore {
     private const val MAX_BYTES = 256 * 1024
     private const val MAX_RULES = 200
     private const val TIMEOUT_MS = 10_000
+    /** 单源超时：并发拉取时用，超时立即丢弃这条源，不拖累其它源。 */
+    private const val SOURCE_TIMEOUT_MS = 8_000
     private const val DEFAULT_COOLDOWN_MS = 1500L
 
     private val TYPES = setOf("pageText", "viewId", "className", "clickText", "sparse", "adBadge")
@@ -77,49 +83,45 @@ object RuleStore {
      *
      * 失败用 [Result] 表达而不是异常，调用方据此更新 `lastError` 并继续用旧缓存。
      */
-    fun fetch(ctx: Context, sub: RuleSubscription): Result<RulePackage> = runCatching {
+    suspend fun fetch(ctx: Context, sub: RuleSubscription): Result<RulePackage> = runCatching {
         val cachedVersion = runCatching { cached(ctx, sub.id)?.version }.getOrNull()
 
-        // 三级取源，按优先级依次尝试，任何一级拿到「比缓存新」的内容就停止。
-        //   1. 用户填的地址（通常是 jsDelivr）—— 快，但按路径缓存，可能返回 200 + 旧内容
-        //   2. raw.githubusercontent —— 无缓存，国内需要代理，是 jsDelivr 的镜像
-        //   3. api.github.com/contents —— 不走 CDN，最可靠，作为最后保障
-        // 不能只看 HTTP 是否成功：jsDelivr 缓存命中时也是 200，所以必须比版本号。
-        var best: String? = null
-        var bestVersion: String? = null
-        var lastError: String? = null
-
-        for (candidate in candidateUrls(sub.url)) {
-            val body = runCatching { download(candidate) }.getOrElse { e ->
-                lastError = e.message ?: "下载失败"
-                continue
-            }
-            val text = apiText(body)
-            val version = runCatching { parsePackage(text)?.version }.getOrNull()
-            if (version == null) {
-                // 解析失败（拿到错误页 / 不完整内容），换下一个源
-                lastError = "规则包不合法"
-                continue
-            }
-            // 第一份内容先接住；后面只有拿到更高版本才替换
-            if (best == null) {
-                best = body
-                bestVersion = version
-            } else if (compareVersion(version, bestVersion!!) > 0) {
-                best = body
-                bestVersion = version
-            }
-            // 已经不比缓存旧了，没必要再试后面的源
-            if (cachedVersion == null || compareVersion(version, cachedVersion) > 0) break
+        // 三条源并发拉取：jsDelivr / raw.githubusercontent / GitHub API。
+        // 并发的原因：串行时只要第一条（jsDelivr）卡住或返回旧内容，整体就被拖慢；
+        // 并发后每个源独立计时，超时的那条直接丢弃，谁先拿到有效内容都不影响其它源。
+        // 全部返回后按版本号取最新 —— jsDelivr 缓存命中时也返回 200 + 旧内容，
+        // 所以「HTTP 成功」不等于「内容最新」，必须比版本号。
+        val candidates = candidateUrls(sub.url)
+        val results = coroutineScope {
+            candidates
+                .map { url ->
+                    async(Dispatchers.IO) {
+                        runCatching {
+                            val body = download(url, timeoutMs = SOURCE_TIMEOUT_MS)
+                            val text = apiText(body)
+                            val pkg = parsePackage(text)
+                            if (pkg == null) null else SourceHit(text, pkg.version)
+                        }.getOrNull()
+                    }
+                }
+                .awaitAll()
+                .filterNotNull()
         }
 
-        val chosen = best ?: throw IOException(lastError ?: "下载失败")
-        val text = apiText(chosen)
+        if (results.isEmpty()) throw IOException("三个源都失败或超时")
+
+        // 版本最新优先；版本相同时保留靠前的源（candidateUrls 已按优先级排序）
+        val best = results.reduce { a, b ->
+            if (compareVersion(b.version, a.version) > 0) b else a
+        }
+        val text = best.text
         val parsed = parsePackage(text)
             ?: throw IOException("规则包不合法：schemaVersion、必填字段或规则数超限")
         val now = System.currentTimeMillis()
-        // 缓存写失败不影响这次结果：数据已经在手上，下次拉不到顶多重下一次。
-        runCatching { writeCache(ctx, sub.id, text, now) }
+        // 落盘：只有比缓存新才覆盖，避免用旧内容把好缓存冲掉
+        if (cachedVersion == null || compareVersion(parsed.version, cachedVersion) >= 0) {
+            runCatching { writeCache(ctx, sub.id, text, now) }
+        }
         parsed.copy(fetchedAt = now)
     }
 
@@ -168,6 +170,9 @@ object RuleStore {
     } catch (_: Exception) {
         null
     }
+
+    /** 某个源成功返回的一份内容。 */
+    private data class SourceHit(val text: String, val version: String)
 
     private data class GithubPath(
         val owner: String,
@@ -232,11 +237,11 @@ object RuleStore {
         }.getOrElse { raw }
     }
 
-    private fun download(url: String): String {
+    private fun download(url: String, timeoutMs: Int = TIMEOUT_MS): String {
         val conn = URL(url).openConnection() as? HttpURLConnection
             ?: throw IOException("非 HTTP(S) 地址")
-        conn.connectTimeout = TIMEOUT_MS
-        conn.readTimeout = TIMEOUT_MS
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
         conn.requestMethod = "GET"
         conn.instanceFollowRedirects = true
         // 规则包只有几 KB，不压缩省掉解压逻辑，也避开个别 CDN 无视 Accept-Encoding 回 gzip。

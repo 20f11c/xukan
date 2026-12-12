@@ -7,6 +7,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import org.json.JSONObject
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** 一次「标记广告」的结果，交给悬浮条显示。 */
@@ -76,6 +77,18 @@ class CaptureService : AccessibilityService() {
     private val busy = AtomicBoolean(false)
     private val handler = Handler(Looper.getMainLooper())
 
+    /**
+     * 采集用的后台线程（单线程）。
+     *
+     * **为什么必须有它**：遍历节点树的每一次 `getChild()` 都是一次跨进程 IPC，
+     * 抖音那种 160+ 节点、深度 30+ 的树光遍历就要几百毫秒到几秒；再叠上
+     * 构造大 JSON 和写 MediaStore，全放在主线程必然 ANR（"等待应用响应"弹窗）。
+     * 单线程而不是线程池：采集本身要串行，多线程只会互相抢 IPC。
+     */
+    private val worker = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "capture-worker").apply { isDaemon = true }
+    }
+
     @Volatile
     private var lastGood: Good? = null
 
@@ -116,18 +129,32 @@ class CaptureService : AccessibilityService() {
 
     // ------------------------------------------------------------ 自动采集
 
+    /**
+     * 自动采集入口。**只做节流判断，真正的遍历与写盘都扔到 [worker]**。
+     *
+     * 这里在 `onAccessibilityEvent` 的调用栈里，绝对不能做重活 ——
+     * 无障碍事件是串行分发的，主线程卡住会连带把系统的事件分发也拖住。
+     */
     private fun capture(reason: String) {
         if (!enabled) return
         val now = System.currentTimeMillis()
         if (now - lastCaptureAt < MIN_GAP_MS) return
-        // 抓取涉及遍历与写文件，重入会导致同一屏写出多份
+        // busy 在进入后台线程前就想占住，避免事件风暴时排出一堆任务
         if (!busy.compareAndSet(false, true)) return
+        runCatching {
+            worker.execute { runCatching { captureOnWorker(reason) }.also { busy.set(false) } }
+        }.onFailure { busy.set(false) }
+    }
+
+    /** 真正抓一次快照。**只在 [worker] 线程上跑**。 */
+    private fun captureOnWorker(reason: String) {
+        if (!enabled) return
+        val fg = runCatching { foregroundPackage() }.getOrNull() ?: return
+        // 自己 App 的界面（含悬浮条）不采
+        if (fg == packageName) return
+        val roots = runCatching { collectRoots(fg) }.getOrDefault(emptyList())
+        if (roots.isEmpty()) return
         try {
-            val fg = foregroundPackage() ?: return
-            // 自己 App 的界面（含悬浮条）不采
-            if (fg == packageName) return
-            val roots = collectRoots(fg)
-            if (roots.isEmpty()) return
             val metrics = resources.displayMetrics
             val snap = Capture.snapshot(
                 ctx = this,
@@ -137,16 +164,15 @@ class CaptureService : AccessibilityService() {
                 frameH = metrics.heightPixels,
                 note = reason,
             )
-            roots.forEach { runCatching { it.recycle() } }
             if (snap != null) {
-                lastCaptureAt = now
+                lastCaptureAt = System.currentTimeMillis()
                 count += 1
                 lastPackage = fg
-                lastAt = now
-                lastGood = Good(snap.id, fg, snap.nodes, now)
+                lastAt = System.currentTimeMillis()
+                lastGood = Good(snap.id, fg, snap.nodes, lastAt)
             }
         } finally {
-            busy.set(false)
+            roots.forEach { runCatching { it.recycle() } }
         }
     }
 
@@ -165,7 +191,19 @@ class CaptureService : AccessibilityService() {
             callback(MarkResult(false, 0, "上次还没抓完"))
             return
         }
-        attemptMark(0, callback)
+        // 同样把重活扔到后台线程；回调再切回主线程给悬浮条更新 UI。
+        runCatching {
+            worker.execute {
+                runCatching { attemptMark(0, callback) }
+                    .onFailure {
+                        busy.set(false)
+                        handler.post { callback(MarkResult(false, 0, it.message ?: "抓取失败")) }
+                    }
+            }
+        }.onFailure {
+            busy.set(false)
+            callback(MarkResult(false, 0, "任务队列已满"))
+        }
     }
 
     private fun attemptMark(attempt: Int, callback: (MarkResult) -> Unit) {
@@ -197,9 +235,12 @@ class CaptureService : AccessibilityService() {
             return
         }
 
-        // 读不到：窗口切换的那一拍常常是空的，重试一次
+        // 读不到：窗口切换的那一拍常常是空的，重试一次。
+        // 注意用 sleep 而不是 handler.postDelayed：后者会把重试拉回主线程，
+        // 又变成主线程遍历节点树（就是这次 ANR 的成因）。
         if (attempt < 1) {
-            handler.postDelayed({ runCatching { attemptMark(attempt + 1, callback) } }, RETRY_DELAY_MS)
+            runCatching { Thread.sleep(RETRY_DELAY_MS) }
+            attemptMark(attempt + 1, callback)
             return
         }
 
@@ -234,7 +275,8 @@ class CaptureService : AccessibilityService() {
         }
         lastAt = System.currentTimeMillis()
         busy.set(false)
-        callback(MarkResult(false, 0, if (empty != null) "没有节点，已记日志" else "没有节点"))
+        val msg = if (empty != null) "没有节点，已记日志" else "没有节点"
+        handler.post { callback(MarkResult(false, 0, msg)) }
     }
 
     private fun finishMark(id: String, nodes: Int, callback: (MarkResult) -> Unit, staleMs: Long = 0L) {
@@ -252,7 +294,8 @@ class CaptureService : AccessibilityService() {
         } else {
             "$nodes 节点"
         }
-        callback(MarkResult(true, nodes, detail))
+        // 当前在 worker 线程，悬浮条更新 UI 必须切回主线程
+        handler.post { callback(MarkResult(true, nodes, detail)) }
     }
 
     // ------------------------------------------------------------ 节点收集

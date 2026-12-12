@@ -45,7 +45,11 @@ object Jsonl {
      *
      * 失败时退回到应用私有目录，保证数据不丢 —— 私有目录读不方便，
      * 但有总比没有强，而且 [lastError] 会记下原因。
+     *
+     * **加锁**：采集（worker 线程）和标注（主线程 / UI 线程）会同时写不同文件，
+     * `streams` 是普通 HashMap，不加锁可能写坏流或丢数据。
      */
+    @Synchronized
     fun append(ctx: Context, name: String, line: String) {
         val bytes = line.toByteArray(Charsets.UTF_8)
         val cached = streams[name]

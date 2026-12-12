@@ -42,7 +42,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * 采集器主界面。
@@ -68,6 +72,7 @@ private fun CaptureApp() {
     var lines by remember { mutableIntStateOf(0) }
     var bytes by remember { mutableLongStateOf(0L) }
     var adCount by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         var tick = 0
@@ -75,12 +80,17 @@ private fun CaptureApp() {
             connected = CaptureService.instance != null
             overlayOn = MarkerOverlay.isShowing()
             count = CaptureService.count
-            // 文件统计要读全量，别跟界面刷新一样每秒来一次
-            if (tick % 3 == 0) {
-                val (l, b) = Capture.stats(ctx)
+            // 文件统计要读全量（十几 MB），绝对不能放在主线程 ——
+            // 原来的写法每 3 秒在主线程扫一遍整份 jsonl，界面直接卡成 ANR。
+            // 现在挪到 IO 线程，而且降到每 10 秒一次。
+            if (tick % 10 == 0) {
+                val (l, b, ads) = withContext(Dispatchers.IO) {
+                    val (lines, bytes) = Capture.stats(ctx)
+                    Triple(lines, bytes, Labels.stats(ctx).first)
+                }
                 lines = l
                 bytes = b
-                adCount = Labels.stats(ctx).first
+                adCount = ads
             }
             tick++
             delay(1000)
@@ -279,13 +289,15 @@ private fun CaptureApp() {
 
             OutlinedButton(
                 onClick = {
-                    val id = Labels.undoLast(ctx)
-                    adCount = Labels.stats(ctx).first
-                    android.widget.Toast.makeText(
-                        ctx,
-                        if (id.isNullOrBlank()) "没有可撤销的标注" else "已撤销 $id",
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
+                    scope.launch {
+                        val id = withContext(Dispatchers.IO) { Labels.undoLast(ctx) }
+                        adCount = withContext(Dispatchers.IO) { Labels.stats(ctx).first }
+                        android.widget.Toast.makeText(
+                            ctx,
+                            if (id.isNullOrBlank()) "没有可撤销的标注" else "已撤销 $id",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
                 },
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF0056B3)),
@@ -295,10 +307,16 @@ private fun CaptureApp() {
 
             OutlinedButton(
                 onClick = {
-                    Capture.clear(ctx)
-                    Labels.clear(ctx)
                     count = 0
                     adCount = 0
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            Capture.clear(ctx)
+                            Labels.clear(ctx)
+                        }
+                        lines = 0
+                        bytes = 0L
+                    }
                 },
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD70015)),

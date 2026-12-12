@@ -1,29 +1,34 @@
-# 续看
+<div align="center">
 
-> 规则驱动的 Android 无障碍自动化工具，本机判定、不上传界面内容。
-> 跳过广告，继续观看。当前内置规则用于短剧的「片尾自动续播 + 广告跳过」，引擎本身不绑定任何具体应用。
+# ⏭️ 续看
 
-[![Android CI](https://github.com/20f11c/xukan/actions/workflows/android.yml/badge.svg)](https://github.com/20f11c/xukan/actions/workflows/android.yml)
-[![Version](https://img.shields.io/badge/version-1.0.22-blue)](https://github.com/20f11c/xukan/releases/latest)
-[![Platform](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
+**广告划走，下一集自动续上。**
+
+规则驱动的 Android 无障碍自动化工具 —— 本机判定、不上传界面内容。
+内置红果与抖音规则，装好就能用；引擎本身不绑定任何应用。
+
+[![下载 APK](https://img.shields.io/badge/下载-1.0.22-007AFF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/20f11c/xukan/releases/latest)
+[![官网](https://img.shields.io/badge/官网-20f11c.github.io%2Fxukan-5856D6?style=for-the-badge&logo=github&logoColor=white)](https://20f11c.github.io/xukan/)
+
+[![CI](https://github.com/20f11c/xukan/actions/workflows/android.yml/badge.svg)](https://github.com/20f11c/xukan/actions/workflows/android.yml)
+[![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202025.06-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Compose](https://img.shields.io/badge/Compose-BOM_2025.06-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-**官网 <https://20f11c.github.io/xukan/>** —— 一页看完全部：支持的应用、护栏、安装、规则地址。
+</div>
+
+**官网 <https://20f11c.github.io/xukan/>** —— 一页看完全部：支持的应用、护栏、安装方式。
+
+<div align="center">
+
+| 免 Root | 本地判定 | 开源 MIT | 应用内更新 |
+|:---:|:---:|:---:|:---:|
+| 只用系统无障碍 | 界面内容不上传 | 自由使用与修改 | 进度条 + 自动拉起安装 |
+
+</div>
 
 ---
-
-## 分支与版本线
-
-| 分支 | 用途 | 版本线 |
-|---|---|---|
-| `main` | 对外公开版本，构建后发布正式版 release（`v版本名+versionCode`） | 只在 dev 合并进来需要发布时 +1，当前 `1.0.22`（code 23） |
-| `dev` | 日常调试，构建后覆盖发布到滚动 `debug` release | 跟着日常改动 +1，当前 `1.0.24`（code 27） |
-
-两条版本线**完全独立**：正式版与调试版用不同签名、不同包名（`com.xukan.app` / `com.xukan.app.debug`），可以同时装、互不覆盖，所以版本号不需要靠 `-debug` 后缀区分。调试版打开时会自动检查 `debug` release，发现新版走**应用内下载**（实时进度条、可取消、完成自动拉起安装界面）。
-
-发布说明统一写在 [CHANGELOG.md](CHANGELOG.md)，CI 直接读取对应版本段落写进 GitHub Release。
 
 ## 简介
 
@@ -41,7 +46,7 @@ Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无�
 
 | 应用 | 包名 | 规则包 | 版本 | 覆盖场景 |
 |---|---|---|---|---|
-| 红果免费短剧 | `com.phoenix.read` | [rules/com.phoenix.read.json](rules/com.phoenix.read.json) | `2026.12.11.1` | 片尾自动上滑下一集；开屏 / 插屏 / 信息流广告、直播带货卡划过 |
+| 红果免费短剧 | `com.phoenix.read` | [rules/com.phoenix.read.json](rules/com.phoenix.read.json) | `2026.12.11.2` | 片尾自动上滑下一集；开屏 / 插屏 / 信息流广告、直播带货卡划过 |
 | 抖音 | `com.ss.android.ugc.aweme` | [rules/com.ss.android.ugc.aweme.json](rules/com.ss.android.ugc.aweme.json) | `2026.12.11.3` | 信息流广告、带货视频、直播推荐卡上滑划过（两个开关默认打开：「划走直播推荐」「划走带货视频」） |
 
 - 抖音的两个开关可在「订阅 → 详情」里单独关闭；自己点进直播间看的时候怕被划走，关掉「划走直播推荐」即可。
@@ -49,15 +54,23 @@ Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无�
 
 ## 功能
 
-- **规则引擎**：文本 / viewId / className / 正则 / 稀疏树等多种判据，命中后执行上滑、点击、返回、等待。
-- **多应用适配**：适配哪些应用由规则包里的 `package` 决定；一个 App 可同时挂多份规则。设置页「已适配应用」默认收起，展开后每行显示应用名、规则更新时间、项目地址。
-- **内置规则**：红果（片尾自动续播 + 广告跳过）、抖音（广告 / 带货 / 直播推荐划过），只执行「上滑」或「点小按钮」两种安全动作。抖音的「划走直播推荐」「划走带货视频」两个开关可在订阅详情里单独关闭。
-- **规则订阅**：官方源内置；也可添加第三方 `https://` JSON 地址，支持编辑、重试、移除。检查与更新分离：「检查」只报告有新版本，不偷偷覆盖；三个源（jsDelivr / raw / GitHub API）并发拉取、按版本取最新，失败沿用缓存。
-- **应用内更新**：不再依赖系统下载器。发现新版后应用内下载，实时进度条、百分比、可取消，下载完校验完整性并自动拉起安装界面。
-- **无障碍数据采集器**（独立 App，源码在 [`capture/`](capture/)）：刷到广告时用悬浮条点一下「标记广告」，立刻抓取当前屏幕的无障碍节点树与标注一起落盘，供离线分析、编写规则。悬浮条可拖动、长按收起，点击有边框跑圈动画与触感反馈；数据写到 `Download/DSH-Go/capture/`。详见下方「采集器」。
-- **免打扰**：续看本体无悬浮球，前台服务保活；出问题在「设置 → 无障碍与运行状态」里看连接、节点数、页面文本。
-- **本机日志**：SQLite 存储，支持搜索、筛选、复制、分享，便于反馈问题。
-- **赞赏支持**：完全自愿，二维码随 App 内置（离线可用），不通过 URL 拉取。
+| | 功能 | 说明 |
+|:---:|---|---|
+| 🎬 | **片尾自动续播** | 一集结束出现「继续观看」就上滑，不等倒计时 |
+| 🚫 | **广告跳过** | 开屏 / 插屏 / 信息流 / 直播带货卡，识别后划过 |
+| 📱 | **抖音也适用** | 带货视频、直播推荐卡可划过；开关可单独关，自己看直播不受影响 |
+| 🛡️ | **七道安全护栏** | 包名闸门、正剧保护、面积阈值、倒计时、限流等写死在引擎里 |
+| 🔄 | **规则可订阅** | 两条官方规则内置；第三方 `https://` JSON 即填即用，失败自动回退缓存 |
+| ⬇️ | **应用内更新** | 实时进度条、可取消、完成自动拉起安装界面 |
+| 🔬 | **无障碍采集器** | 独立 App，点悬浮条抓取广告那一屏的节点树，先标注再找特征 |
+| 📋 | **本机日志** | SQLite 存储，可搜索 / 筛选 / 复制 / 分享 |
+| ☕ | **赞赏支持** | 完全自愿，二维码内置离线可用，不影响任何功能 |
+
+完整讲讲几个重点：
+
+- **规则引擎**：文本 / viewId / className / 正则 / 稀疏树等多种判据，命中才执行上滑、点击等动作。动作与安全护栏永远在本机代码里，远程规则改不动。
+- **检查与更新分离**：「检查」只报告有新版本、不偷偷覆盖；三条源（jsDelivr / raw / GitHub API）并发拉取、按版本取最新。规则包版本号用日期格式 `YYYY.MM.DD`，同日多次更新追加 `.2`、`.3`。
+- **采集器**（源码 [`capture/`](capture/)）：悬浮条可拖动、长按收起，点击有边框跑圈动画与触感反馈；数据写到 `Download/DSH-Go/capture/`，详见下方章节。
 
 ## 使用
 
@@ -112,15 +125,20 @@ Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无�
 
 ## 工作原理
 
-```text
-AccessibilityService
-  ├─ TYPE_WINDOW_STATE_CHANGED / CONTENT_CHANGED   事件驱动
-  ├─ 看门狗每 3 秒扫一次（静止广告不产生事件）
-  ├─ 遍历 service.windows + flagIncludeNotImportantViews
-  ├─ RuleEngine：规则包匹配（文本 / viewId / className / 稀疏树…）
-  │    └─ 未命中 → 内置 DramaRules 兜底
-  └─ dispatchGesture 上滑 / performAction 点击
+```mermaid
+flowchart LR
+    A[界面事件 / 3 秒看门狗] --> B[遍历无障碍节点树<br/>含被标记为「不重要」的浮层]
+    B --> C{规则引擎匹配<br/>文本 / viewId / 类名 / 正则}
+    C -->|命中| D{七道护栏<br/>放行?}
+    C -->|未命中| E[内置规则兜底]
+    D -->|是| F[上滑 / 点小按钮]
+    D -->|否| G[什么都不做]
+    E --> F
+    style F fill:#34C759,color:#fff
+    style G fill:#8E8E93,color:#fff
 ```
+
+判定全在本机：一次判定 = 当前节点树 + 一份规则包，不访问任何第三方服务端接口。
 
 ## 项目结构
 
@@ -161,7 +179,7 @@ adb logcat -s SDA11y:V DramaDetector:V SDRuleEngine:V
 adb logcat --pid=$(adb shell pidof com.xukan.capture)
 ```
 
-- **版本号规则**：两条独立版本线。调试版在 `app/build.gradle.kts` 顶部改 `DEBUG_VERSION_NAME` / `DEBUG_VERSION_CODE`（每次改动 +1）；正式版改 `RELEASE_*`，只在 dev 合并到 main 发布时 +1，并在 CHANGELOG.md 补对应段落。CI 分别读取两组常量写进各自的 release。版本显示在 设置 → 版本（读实际安装版本）。
+- **版本号**：改版本号编辑 `app/build.gradle.kts` 顶部的版本常量，版本显示在 设置 → 版本。发布说明见 [CHANGELOG.md](CHANGELOG.md)。
 - **深链直达**（调试版）：`--es screen devlog|a11y|subscribe|settings`。
 - **不要用 `uiautomator dump` 观察本 App**：它走 UiAutomation，会抢占并踢掉无障碍连接，看到的是假「未连接」。
   `adb shell am force-stop <包名>` 也会把无障碍服务从系统设置里摘掉，需重新开启。

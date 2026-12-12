@@ -104,6 +104,25 @@ class DramaDetector(private val service: AccessibilityService) {
         private const val ORANGE_HITS_REQUIRED = 2
         private const val LANDSCAPE_POLL_MS = 1_500L
         private const val LANDSCAPE_POLL_MAX = 40
+
+        /**
+         * 我们自己发手势后，多久内的滚动事件算「自己造成的」。
+         *
+         * 用来区分「用户手动滑」和「我上滑导致的滚动」：
+         * dispatchGesture 之后应用往往立刻抛 TYPE_VIEW_SCROLLED，
+         * 这个窗口必须盖住它，否则会把自己的动作误判成用户操作。
+         */
+        private const val SELF_GESTURE_GRACE_MS = 1_200L
+
+        /**
+         * 检测到用户手动滑动后，暂停自动操作多久。
+         *
+         * 场景：用户往回滑去看广告后面的内容，结果广告还在屏幕上，
+         * 引擎判定「这是广告」又把他滑走 —— 用户会觉得 App 在跟他抢。
+         * 这条让「用户刚动过手」的一小段时间里引擎完全不动，
+         * 把主动权交还给他。3 秒够读完一屏，又不至于让自动化长期停摆。
+         */
+        private const val USER_SCROLL_PAUSE_MS = 3_000L
         
         @Volatile
         var isDragging = false
@@ -127,6 +146,12 @@ class DramaDetector(private val service: AccessibilityService) {
     
     // 稀疏树确认
     private var sparseAdSinceAt = 0L
+
+    /** 上次我们自己 dispatchGesture 的时间点，用来过滤「自己造成的滚动」。 */
+    private var lastSelfGestureAt = 0L
+
+    /** 用户手动滑动后，自动操作暂停到这个时间点。 */
+    private var userScrollPausedUntil = 0L
     
     // 截图探测
     private val probeExecutor = Executors.newSingleThreadExecutor()
@@ -186,6 +211,15 @@ class DramaDetector(private val service: AccessibilityService) {
         if (!isEnabled()) return
         
         val type = event.eventType
+
+        // 用户手动滑动：暂停自动操作，把主动权交还给他。
+        // 场景：用户往回滑去看广告后面那点内容，广告还在屏幕上，
+        // 引擎如果继续按规则上滑，就是在跟用户抢操作。
+        if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+            onScrollEvent()
+            return
+        }
+
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         ) return
@@ -230,6 +264,35 @@ class DramaDetector(private val service: AccessibilityService) {
         detectAndAct(onResult)
     }
 
+    /**
+     * 滚动事件处理：区分「用户滑的」和「我自己滑的」。
+     *
+     * 判据是时间：dispatchGesture 之后 1.2 秒内的滚动算自己造成的，
+     * 超过这个窗口还在滚，只能是用户手动操作。
+     *
+     * 为什么不在手势回调里精确标记：dispatchGesture 的回调时机不可靠
+     * （有时不回调），拿时间窗做近似更稳；就算偶有误差，代价只是
+     * 多等或早恢复一个 3 秒暂停，不会造成误动作。
+     */
+    private fun onScrollEvent() {
+        if (!isEnabled()) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastSelfGestureAt < SELF_GESTURE_GRACE_MS) {
+            // 自己刚滑过，这个滚动是我造成的，忽略
+            return
+        }
+        // 用户手动滑动：暂停自动操作
+        userScrollPausedUntil = now + USER_SCROLL_PAUSE_MS
+        // 用户都自己动手了，说明之前的自动补滑链该断了
+        resetAdSwipeChain()
+        sparseAdSinceAt = 0L
+        Log.d(TAG, "检测到用户手动滑动，暂停自动操作 ${USER_SCROLL_PAUSE_MS}ms")
+    }
+
+    /** 当前是否处在「用户刚滑过」的暂停窗口里。 */
+    private fun isUserScrollPaused(): Boolean =
+        SystemClock.uptimeMillis() < userScrollPausedUntil
+
     private fun resetAdSwipeChain() {
         adSwipeStreak = 0
         adSwipeChainStartedAt = 0L
@@ -237,6 +300,13 @@ class DramaDetector(private val service: AccessibilityService) {
 
     private fun detectAndAct(onResult: (String) -> Unit = {}, isWindowStateChange: Boolean = false) {
         if (isDragging) return
+        // 用户刚手动滑过：这期间既不判定也不动作。
+        // 只跳过动作是不够的 —— 判定还会累计 confirmMs、改 adSwipeStreak，
+        // 等暂停结束可能立刻触发一次"补动作"，仍然是在跟用户抢。
+        if (isUserScrollPaused()) {
+            report("用户正在手动操作，暂不介入", onResult)
+            return
+        }
         lastDetectAt = SystemClock.uptimeMillis()
         
         val fgPkg = foregroundPackage() ?: run {
@@ -561,7 +631,10 @@ class DramaDetector(private val service: AccessibilityService) {
             DramaActionType.SWIPE_DOWN -> swipe(up = false)
             DramaActionType.SWIPE_LEFT -> swipe(horizontal = true, toRight = false)
             DramaActionType.SWIPE_RIGHT -> swipe(horizontal = true, toRight = true)
-            DramaActionType.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            DramaActionType.BACK -> {
+                lastSelfGestureAt = SystemClock.uptimeMillis()
+                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            }
         }
     }
 
@@ -583,6 +656,8 @@ class DramaDetector(private val service: AccessibilityService) {
         }
         val stroke = GestureDescription.StrokeDescription(path, 0, 250)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        // 记下时间，之后 1.2 秒内的滚动事件会被认作「自己造成的」而忽略
+        lastSelfGestureAt = SystemClock.uptimeMillis()
         return service.dispatchGesture(gesture, null, null)
     }
 

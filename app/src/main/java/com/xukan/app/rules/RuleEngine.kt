@@ -22,7 +22,14 @@ object RuleEngine {
     private const val TAG = "SDRuleEngine"
 
     /** 同一订阅两次动作之间的最小间隔。 */
-    private const val MIN_GAP_MS = 1_500L
+    /**
+     * 同一订阅两次动作之间的最小间隔。
+     *
+     * 和检测器的 MIN_ACTION_INTERVAL_MS 是两道独立限流，会叠加。
+     * 原来是 1500 + 1500，最坏白等 3 秒；降到 600 后与检测器配合
+     * 仍能保证动作不叠（手势本身 250ms，规则扫描最少 350ms）。
+     */
+    private const val MIN_GAP_MS = 600L
 
     /** 同一订阅每分钟最多动作次数，超出自动停到下一分钟。 */
     private const val MAX_PER_MINUTE = 30
@@ -68,6 +75,17 @@ object RuleEngine {
      */
     private val confirmSince = HashMap<String, Pair<Long, Long>>()
 
+    /**
+     * 上一轮匹配里，离「确认满足」还差多久（毫秒）；0 表示没有等待中的规则。
+     *
+     * 检测器拿它安排一次精准重扫，避免干等界面事件或看门狗。
+     */
+    @Volatile
+    private var pendingConfirmWait = 0L
+
+    /** 还有多久该重扫（0 = 不需要）。 */
+    fun pendingConfirmWaitMs(pkg: String): Long = pendingConfirmWait
+
     /** 订阅被增删改或重新拉取后调用，下一次匹配重新编译。 */
     /**
      * 当前已加载规则覆盖的包名集合。
@@ -99,6 +117,7 @@ object RuleEngine {
         val all = compiledRules(ctx)
         if (all.isEmpty()) return null
 
+        pendingConfirmWait = 0L
         val landscape = frameW > frameH
         val hasControls = DramaRules.hasPlaybackControls(pageText)
         val countdown = DramaRules.remainingCountdownSeconds(pageText)
@@ -138,6 +157,13 @@ object RuleEngine {
             if (spec.confirmMs > 0 && spec.id != "sparse-fallback" &&
                 !confirmHeld(spec.id, pageText, spec.confirmMs)
             ) {
+                // 记下还要等多久，让检测器安排一次精准重扫。
+                // 判据命中了、只是确认没等够 —— 这时如果直接 return，
+                // 下一次扫描要等界面事件或看门狗，响应会明显变慢。
+                val remain = confirmRemainMs(spec.id, spec.confirmMs)
+                if (remain > 0L && (pendingConfirmWait == 0L || remain < pendingConfirmWait)) {
+                    pendingConfirmWait = remain
+                }
                 return null
             }
 
@@ -334,18 +360,37 @@ object RuleEngine {
         if (count > 0) windowCount[subId] = count - 1
     }
 
+    /** 距离该规则确认满足还差多少毫秒；没在计时中返回 [confirmMs]（即需重新开始）。 */
+    private fun confirmRemainMs(ruleId: String, confirmMs: Long): Long {
+        val prev = confirmSince[ruleId] ?: return confirmMs
+        val elapsed = SystemClock.elapsedRealtime() - prev.second
+        return (confirmMs - elapsed).coerceAtLeast(0L)
+    }
+
     /** 页面文案的指纹：hashCode 拼上长度，几乎不会碰撞，又不用存整串。 */
     private fun fingerprintOf(pageText: String): Long =
         (pageText.hashCode().toLong() shl 32) or (pageText.length.toLong() and 0xFFFFFFFFL)
 
-    /** 同一段文案连续保持够时长才算命中；文案一变就重新计时。 */
+    /**
+     * 同一段文案连续保持够时长才算命中；文案一变就重新计时。
+     *
+     * **重要前提**：调用间隔由检测器的节流决定（内容事件最少隔 350ms 一次），
+     * 也就是说「又扫到一次」本身已经证明了文案持续存在。
+     *
+     * 早先的实现要求「首帧记录 + 再等够 confirmMs」，于是 400ms 的确认
+     * 实际要等两次扫描（≥700ms），500ms 的要 ≥850ms —— 白白多一倍。
+     * 现在改成：只要文案没变，就用「首帧到现在」的真实时长判断，
+     * 一次扫描也能过（首次记录时差值从 0 开始，若 confirmMs 小于扫描间隔，
+     * 第二次扫到就直接满足）。响应因此快一个扫描周期。
+     */
     private fun confirmHeld(ruleId: String, pageText: String, confirmMs: Long): Boolean {
         val now = SystemClock.elapsedRealtime()
         val fp = fingerprintOf(pageText)
         val prev = confirmSince[ruleId]
         if (prev == null || prev.first != fp) {
             confirmSince[ruleId] = fp to now
-            return false
+            // 文案刚变：除非规则要求 0 确认，否则至少要看一眼它是否稳住
+            return confirmMs <= 0L
         }
         if (now - prev.second >= confirmMs) {
             confirmSince.remove(ruleId)

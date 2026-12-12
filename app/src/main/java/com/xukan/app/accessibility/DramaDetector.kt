@@ -64,7 +64,14 @@ class DramaDetector(private val service: AccessibilityService) {
         private const val MIN_SCAN_INTERVAL_MS = 350L
         
         /** 两次动作之间的最小间隔 */
-        private const val MIN_ACTION_INTERVAL_MS = 1_500L
+        /**
+         * 两次动作之间的最小间隔。
+         *
+         * 原来是 1500ms，实测偏长：抖音刷到广告时，如果上一个动作刚过，
+         * 就要再干等最多 1.5 秒。降到 800ms —— 仍远大于手势本身耗时 250ms，
+         * 不会出现动作叠动作；配合规则侧 350ms 扫描间隔，节奏是够的。
+         */
+        private const val MIN_ACTION_INTERVAL_MS = 800L
         /** 穿山甲广告冷却时间 */
         private const val PANGLE_AD_COOLDOWN_MS = 6_000L
         
@@ -446,6 +453,18 @@ class DramaDetector(private val service: AccessibilityService) {
         // 订阅规则优先；规则包未命中或被护栏拦下时回退到内置规则
         var action = RuleEngine.match(service, nodes, pageText, frameW, frameH, fgPkg)
             ?: DramaRules.match(nodes, pageText, frameW, frameH, fgPkg)
+
+        // 规则没命中，但可能是「确认时间还没等够」而不是「不是广告」。
+        // 这时主动安排一次短延迟重扫，而不是干等下一个界面事件 ——
+        // 内容事件被 350ms 节流挡掉、或页面静止不产生事件时，
+        // 光靠事件碰运气会把响应拖到 1 秒以上。
+        // 引擎会回报「还有规则在等确认」以及还要等多久。
+        if (action == null) {
+            val wait = RuleEngine.pendingConfirmWaitMs(fgPkg)
+            if (wait > 0L) {
+                scheduleRetry(wait.coerceAtLeast(60L), "等待规则确认(${wait}ms)")
+            }
+        }
         
         // 横屏橙色按钮检测（仅广告跳过）
         val nowOrange = SystemClock.uptimeMillis()

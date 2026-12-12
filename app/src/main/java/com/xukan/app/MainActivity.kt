@@ -295,7 +295,7 @@ private fun RootApp(initialExtra: String?) {
         packages = withContext(Dispatchers.IO) {
             seeded.associate { sub ->
                 sub.id to (RuleStore.cached(ctx, sub.id)
-                    ?: if (sub.id == RuleStore.OFFICIAL_ID) RuleStore.builtIn(ctx) else null)
+                    ?: if (sub.id in RuleStore.OFFICIAL_IDS) RuleStore.builtIn(ctx, sub.id) else null)
             }
         }
         // 完全没有缓存的（首次安装 / 新加的源）必须拉一次，否则规则是空的。
@@ -435,13 +435,17 @@ private fun RootApp(initialExtra: String?) {
                 lastCheckedText = relativeTime(subscriptions.maxOfOrNull { it.lastCheckedAt } ?: 0L),
                 onRestoreOfficial = {
                     scope.launch {
-                        val list = withContext(Dispatchers.IO) {
-                            SubscriptionStore.upsert(ctx, SubscriptionStore.defaults())
+                        // 两条官方源（红果、抖音）都恢复；已有缓存的保留用户开关设置。
+                        var list = withContext(Dispatchers.IO) { SubscriptionStore.load(ctx) }
+                        for (official in SubscriptionStore.defaults()) {
+                            list = SubscriptionStore.upsert(ctx, official)
                         }
-                        val official = list.firstOrNull { it.id == RuleStore.OFFICIAL_ID }
-                        val fetched = if (official != null) refresh(official) else null
+                        val fetched = list.filter { it.id in RuleStore.OFFICIAL_IDS }
+                            .map { withContext(Dispatchers.IO) { refresh(it) } }
                         persist(
-                            list.map { if (fetched != null && it.id == fetched.id) fetched else it },
+                            list.map { sub ->
+                                fetched.firstOrNull { it.id == sub.id } ?: sub
+                            },
                         )
                     }
                 },

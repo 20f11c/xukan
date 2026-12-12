@@ -196,25 +196,35 @@
   <section class="band" id="rules">
     <div class="wrap">
       <div class="sec-head">
-        <h2>规则地址</h2>
-        <p>官方源走 jsDelivr 镜像；也可以粘贴任意 <code>https://</code> 开头的 JSON，不需要签名。</p>
+        <h2>规则已内置，装好就能用</h2>
+        <p>红果和抖音两条官方规则随 App 打包并自动订阅，不用复制地址、不用手动添加。</p>
       </div>
 
-      <div class="rules">
-        <div>
-          <p class="label">抖音规则包 · 复制后粘进「订阅」页</p>
-          <div class="copybar">
-            <code id="ruleUrl">https://cdn.jsdelivr.net/gh/20f11c/xukan@main/rules/com.ss.android.ugc.aweme.json</code>
-            <button class="copy" data-copy="#ruleUrl" type="button">复制</button>
+      <div class="apps">
+        <article class="app">
+          <div class="app-top">
+            <h3>红果免费短剧</h3>
+            <span class="tag">内置 · 自动更新</span>
           </div>
-          <p class="note">红果：把文件名换成 <code>com.phoenix.read.json</code></p>
-        </div>
-        <dl class="kv">
-          <div><dt>主源</dt><dd>jsDelivr 镜像，国内可直接访问</dd></div>
-          <div><dt>备源</dt><dd>GitHub raw，多数网络不可达，仅兜底</dd></div>
-          <div><dt>失败时</dt><dd>沿用上次缓存，再退到内置规则</dd></div>
-        </dl>
+          <p class="app-pkg">com.phoenix.read</p>
+          <ul>
+            <li>首次安装即可运行，无需联网</li>
+            <li>启动后自动检查新规则并后台更新</li>
+          </ul>
+        </article>
+        <article class="app">
+          <div class="app-top">
+            <h3>抖音</h3>
+            <span class="tag">内置 · 自动更新</span>
+          </div>
+          <p class="app-pkg">com.ss.android.ugc.aweme</p>
+          <ul>
+            <li>同样随 App 打包，开箱即用</li>
+            <li>两个开关（直播 / 带货）在订阅详情里可关</li>
+          </ul>
+        </article>
       </div>
+      <p class="note">想接其它应用？在「订阅」页粘贴任意 <code>https://</code> 开头的规则 JSON 即可，不需要签名；规则包格式见<a href="https://github.com/20f11c/xukan/blob/main/docs/rules-schema.md">格式说明 ›</a>。多条源并发拉取、按版本取最新，失败时沿用缓存。</p>
     </div>
   </section>
 
@@ -316,6 +326,5 @@
   </div>
 </footer>
 
-<script src="assets/site.js" defer></script>
 </body>
 </html>

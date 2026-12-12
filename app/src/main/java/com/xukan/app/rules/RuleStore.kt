@@ -24,14 +24,19 @@ object RuleStore {
 
     /** 一个规则包只服务一个 App，所以 id 直接用包名，文件名也一样（rules/<包名>.json）。 */
     const val OFFICIAL_ID = "com.phoenix.read"
+    /** 第二个内置官方源：抖音。两条都随 App 打包，开箱即用，无需用户手动加订阅。 */
+    const val OFFICIAL_ID_DOUYIN = "com.ss.android.ugc.aweme"
+    /** 官方源 id 集合：判断「这是内置源」用这个，别只认红果。 */
+    val OFFICIAL_IDS = setOf(OFFICIAL_ID, OFFICIAL_ID_DOUYIN)
     const val OFFICIAL_URL_PRIMARY =
         "https://cdn.jsdelivr.net/gh/20f11c/xukan@main/rules/com.phoenix.read.json"
+    const val DOUYIN_URL_PRIMARY =
+        "https://cdn.jsdelivr.net/gh/20f11c/xukan@main/rules/com.ss.android.ugc.aweme.json"
     /** 官方源的 raw 镜像。实际取源时由 [candidateUrls] 自动推导，这里保留作对照说明。 */
     const val OFFICIAL_URL_FALLBACK =
         "https://raw.githubusercontent.com/20f11c/xukan/main/rules/com.phoenix.read.json"
 
     private const val CACHE_DIR = "rules"
-    private const val BUILT_IN_PATH = "rules/com.phoenix.read.json"
     private const val META_SUFFIX = ".meta"
     private const val MAX_BYTES = 256 * 1024
     private const val MAX_RULES = 200
@@ -53,13 +58,15 @@ object RuleStore {
     fun parse(raw: String): RulePackage? = parsePackage(raw)
 
     /**
-     * 打包进 APK 的内置规则（`assets/rules/com.phoenix.read.json`）。
+     * 打包进 APK 的内置规则（`assets/rules/<包名>.json`）。
      *
      * 存在的意义是「第一次装上、还没联网」时也能立刻跑起来：没有它，
      * 首启拉不到规则就是完全静止，用户只会觉得这 App 坏了。
+     * 两条官方规则（红果、抖音）都打包了，按 id 读取对应那条。
      */
-    fun builtIn(ctx: Context): RulePackage? = runCatching {
-        val raw = ctx.assets.open(BUILT_IN_PATH).bufferedReader().use { it.readText() }
+    fun builtIn(ctx: Context, subId: String = OFFICIAL_ID): RulePackage? = runCatching {
+        if (subId !in OFFICIAL_IDS) return null
+        val raw = ctx.assets.open("rules/$subId.json").bufferedReader().use { it.readText() }
         parsePackage(raw)
     }.getOrNull()
 

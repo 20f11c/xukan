@@ -346,7 +346,7 @@ object RuleEngine {
                 if (!sub.enabled) continue
                 // 缓存优先；官方源还没拉过时用打包进 APK 的那份，保证首启可用
                 val pkg = RuleStore.cached(ctx, sub.id)
-                    ?: (if (sub.id == RuleStore.OFFICIAL_ID) RuleStore.builtIn(ctx) else null)
+                    ?: (if (sub.id in RuleStore.OFFICIAL_IDS) RuleStore.builtIn(ctx, sub.id) else null)
                     ?: continue
                 if (!versionAtLeast(pkg.minAppVersion)) continue
                 // 套用用户本地编辑过的判据；未改过的规则保持源里的原样

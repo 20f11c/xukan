@@ -7,8 +7,8 @@
 规则驱动的 Android 无障碍自动化工具 —— 本机判定、不上传界面内容。
 内置红果与抖音规则，装好就能用；引擎本身不绑定任何应用。
 
-[![下载 APK](https://img.shields.io/badge/下载-1.0.22-007AFF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/20f11c/xukan/releases/latest)
-[![官网](https://img.shields.io/badge/官网-20f11c.github.io%2Fxukan-5856D6?style=for-the-badge&logo=github&logoColor=white)](https://20f11c.github.io/xukan/)
+[![下载 APK](https://img.shields.io/badge/APK-1.0.22-007AFF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/20f11c/xukan/releases/latest)
+[![官网](https://img.shields.io/badge/Website-20f11c.github.io%2Fxukan-5856D6?style=for-the-badge&logo=github&logoColor=white)](https://20f11c.github.io/xukan/)
 
 [![CI](https://github.com/20f11c/xukan/actions/workflows/android.yml/badge.svg)](https://github.com/20f11c/xukan/actions/workflows/android.yml)
 [![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)

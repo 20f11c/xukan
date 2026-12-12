@@ -72,6 +72,9 @@ class DramaDetector(private val service: AccessibilityService) {
          * 不会出现动作叠动作；配合规则侧 350ms 扫描间隔，节奏是够的。
          */
         private const val MIN_ACTION_INTERVAL_MS = 800L
+
+        /** 诊断日志的最小间隔，避免高频扫描刷屏。 */
+        private const val REPORT_LOG_GAP_MS = 400L
         /** 穿山甲广告冷却时间 */
         private const val PANGLE_AD_COOLDOWN_MS = 6_000L
         
@@ -168,6 +171,8 @@ class DramaDetector(private val service: AccessibilityService) {
     private var lastAdSwipeAt = 0L
     private var adSwipeChainStartedAt = 0L
     private var lastCooldownNoticeAt = 0L
+    private var lastReportLogAt = 0L
+    private var lastConfirmLogAt = 0L
     
     // 稀疏树确认
     private var sparseAdSinceAt = 0L
@@ -462,7 +467,15 @@ class DramaDetector(private val service: AccessibilityService) {
         if (action == null) {
             val wait = RuleEngine.pendingConfirmWaitMs(fgPkg)
             if (wait > 0L) {
+                // 这条是诊断关键：判据已命中、只是确认没等够，还要等多久。
+                val nowMs = SystemClock.uptimeMillis()
+                if (nowMs - lastConfirmLogAt >= REPORT_LOG_GAP_MS) {
+                    lastConfirmLogAt = nowMs
+                    DevLog.event("scan", "判据命中，等确认 ${wait}ms")
+                }
                 scheduleRetry(wait.coerceAtLeast(60L), "等待规则确认(${wait}ms)")
+            } else if (BuildConfig.DEBUG) {
+                DevLog.event("scan", "本帧未命中任何规则")
             }
         }
         
@@ -627,6 +640,14 @@ class DramaDetector(private val service: AccessibilityService) {
 
     /** 统一上报：同时写状态对象和回调，避免 UI 与日志不一致。 */
     private fun report(msg: String, onResult: (String) -> Unit) {
+        // 落一条诊断日志：以前只有「动作执行」才写日志，
+        // 「为什么没执行、卡在哪一步」完全没有记录，用户反馈慢时无从定位。
+        // 这里节流成最多每 400ms 一条，避免高频扫描把日志刷爆。
+        val now = SystemClock.uptimeMillis()
+        if (now - lastReportLogAt >= REPORT_LOG_GAP_MS) {
+            lastReportLogAt = now
+            DevLog.event("scan", msg)
+        }
         A11yState.status = msg
         onResult(msg)
     }

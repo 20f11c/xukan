@@ -30,10 +30,19 @@ object RuleEngine {
     /** 编译结果缓存时长；[invalidate] 会立刻失效。 */
     private const val CACHE_TTL_MS = 60_000L
 
+    /**
+     * 编译好的一条规则。
+     *
+     * [regexes] 是**预编译**的正则：正则编译是匹配里最贵的一步，
+     * 原来每帧、每条规则都 `Regex(pattern)` 一次（抖音 9 条正则 × 每次扫描），
+     * 纯属浪费。编译时机改成「规则包编译时」，之后一直复用。
+     * 规则包更新会改 [generation]，缓存自然重建，不会用到旧正则。
+     */
     private data class Compiled(
         val subId: String,
         val packageName: String,
         val spec: RuleSpec,
+        val regexes: List<Regex>,
     )
 
     private var generation = 0
@@ -50,8 +59,14 @@ object RuleEngine {
     @Volatile
     private var switchDefaults: Map<String, Boolean> = emptyMap()
 
-    /** ruleId → (首帧文案, 首次见到的时间)，用于 confirmMs 持久确认。 */
-    private val confirmSince = HashMap<String, Pair<String, Long>>()
+    /**
+     * ruleId → (文案指纹, 首次见到的时间)，用于 confirmMs 持久确认。
+     *
+     * 指纹用 `hashCode + 长度` 而不是整段字符串：原来每个规则都存一份
+     * 766 字符的 pageText 做整串比较，既占内存、比较也慢。判断「是不是同一屏」
+     * 用指纹完全够 —— 万一撞上（概率极低），后果只是多等一个确认周期，不会误动作。
+     */
+    private val confirmSince = HashMap<String, Pair<Long, Long>>()
 
     /** 订阅被增删改或重新拉取后调用，下一次匹配重新编译。 */
     /**
@@ -115,7 +130,7 @@ object RuleEngine {
             // 护栏 4：横屏只允许点击跳过按钮，不做任何滑动
             if (landscape && spec.action.startsWith("swipe")) continue
 
-            val hit = evaluate(spec, nodes, pageText, frameW, frameH) ?: continue
+            val hit = evaluate(spec, rule.regexes, nodes, pageText, frameW, frameH) ?: continue
 
             // 护栏 5：持久确认。同一段文案必须连续存在够 confirmMs 才算数，
             // 用来吃掉「广告→正剧」那种只闪 400ms 的过渡帧。
@@ -161,6 +176,7 @@ object RuleEngine {
 
     private fun evaluate(
         spec: RuleSpec,
+        regexes: List<Regex>,
         nodes: List<AccessibilityNodeInfo>,
         pageText: String,
         frameW: Int,
@@ -168,7 +184,7 @@ object RuleEngine {
     ): Pair<DramaActionType, AccessibilityNodeInfo?>? {
         val action = actionTypeOf(spec.action) ?: return null
         val matched = when (spec.type) {
-            "pageText" -> matchText(spec, pageText)
+            "pageText" -> matchText(spec, regexes, pageText)
             "viewId" -> matchViewId(spec, nodes)
             "className" -> matchClassName(spec, nodes, pageText)
             "sparse" -> matchSparse(spec, nodes, pageText)
@@ -182,13 +198,14 @@ object RuleEngine {
         return action to null
     }
 
-    private fun matchText(spec: RuleSpec, pageText: String): Boolean {
+    private fun matchText(spec: RuleSpec, regexes: List<Regex>, pageText: String): Boolean {
         val anyHit = spec.any.any { it.isNotBlank() && pageText.contains(it) }
         if (anyHit && spec.any.isNotEmpty()) return true
-        val regexHit = spec.regex.any { pattern ->
-            runCatching { Regex(pattern).containsMatchIn(pageText) }.getOrDefault(false)
+        // 预编译正则：不再每帧 Regex(pattern) 重编（编译比匹配本身贵得多）
+        val regexHit = regexes.any { r ->
+            runCatching { r.containsMatchIn(pageText) }.getOrDefault(false)
         }
-        if (regexHit && spec.regex.isNotEmpty()) return true
+        if (regexHit && regexes.isNotEmpty()) return true
         if (spec.contains.isEmpty() && spec.any.isEmpty() && spec.regex.isEmpty()) return false
         return spec.contains.all { pageText.contains(it) } && spec.contains.isNotEmpty()
     }
@@ -317,12 +334,17 @@ object RuleEngine {
         if (count > 0) windowCount[subId] = count - 1
     }
 
+    /** 页面文案的指纹：hashCode 拼上长度，几乎不会碰撞，又不用存整串。 */
+    private fun fingerprintOf(pageText: String): Long =
+        (pageText.hashCode().toLong() shl 32) or (pageText.length.toLong() and 0xFFFFFFFFL)
+
     /** 同一段文案连续保持够时长才算命中；文案一变就重新计时。 */
     private fun confirmHeld(ruleId: String, pageText: String, confirmMs: Long): Boolean {
         val now = SystemClock.elapsedRealtime()
+        val fp = fingerprintOf(pageText)
         val prev = confirmSince[ruleId]
-        if (prev == null || prev.first != pageText) {
-            confirmSince[ruleId] = pageText to now
+        if (prev == null || prev.first != fp) {
+            confirmSince[ruleId] = fp to now
             return false
         }
         if (now - prev.second >= confirmMs) {
@@ -365,7 +387,12 @@ object RuleEngine {
                             regex = edited.regex.ifEmpty { spec.regex },
                         )
                     }
-                    out.add(Compiled(sub.id, pkg.packageName, effective))
+                    // 正则在这里编译一次，之后每次匹配复用；
+                    // 坏正则已被 parseRule 提前丢弃，这里 runCatching 只是兜底。
+                    val regexes = effective.regex.mapNotNull { pat ->
+                        runCatching { Regex(pat) }.getOrNull()
+                    }
+                    out.add(Compiled(sub.id, pkg.packageName, effective, regexes))
                 }
             }
         }

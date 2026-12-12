@@ -21,6 +21,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.xukan.app.rules.RuleEngine
 import com.xukan.app.rules.StatsStore
 import com.xukan.app.AppSettings
+import com.xukan.app.BuildConfig
 import com.xukan.app.DevLog
 import java.util.concurrent.Executors
 
@@ -271,12 +272,16 @@ class DramaDetector(private val service: AccessibilityService) {
         val frameW = frame?.width() ?: 0
         val frameH = frame?.height() ?: 0
 
-        Log.d(TAG, "scan: fg=$fgPkg nodes=${nodes.size} textLen=${pageText.length}")
-
-        // 页面文本变化时才打印，避免刷屏；排查误判时这是最关键的一行
-        if (pageText != lastLoggedPageText) {
-            lastLoggedPageText = pageText
-            Log.d(TAG, "pageText[${fgPkg}]: ${pageText.take(160)}")
+        // 日志只在 debug 构建里打。
+        // 原来这两行无条件每帧执行：字符串拼接 + logcat 写入在事件密集时
+        // （红果首页轮播可到 50ms 一次）本身就是可观的开销，Release 版不需要。
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "scan: fg=$fgPkg nodes=${nodes.size} textLen=${pageText.length}")
+            // 页面文本变化时才打印，避免刷屏；排查误判时这是最关键的一行
+            if (pageText != lastLoggedPageText) {
+                lastLoggedPageText = pageText
+                Log.d(TAG, "pageText[${fgPkg}]: ${pageText.take(160)}")
+            }
         }
         
         // 订阅规则优先；规则包未命中或被护栏拦下时回退到内置规则

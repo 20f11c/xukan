@@ -119,10 +119,13 @@ class DramaDetector(private val service: AccessibilityService) {
          *
          * 场景：用户往回滑去看广告后面的内容，结果广告还在屏幕上，
          * 引擎判定「这是广告」又把他滑走 —— 用户会觉得 App 在跟他抢。
-         * 这条让「用户刚动过手」的一小段时间里引擎完全不动，
-         * 把主动权交还给他。3 秒够读完一屏，又不至于让自动化长期停摆。
+         *
+         * 时长要小：这个窗口对「正常刷到广告」也是生效的（用户刷到广告本身
+         * 就是一次滑动），设太大会让自动跳广告明显变慢 —— 实测 3 秒会让
+         * 抖音从 1 秒级拖到 3–5 秒。1.2 秒够用户看清自己滑到了哪里，
+         * 又不会拖累自动化。
          */
-        private const val USER_SCROLL_PAUSE_MS = 3_000L
+        private const val USER_SCROLL_PAUSE_MS = 1_200L
         
         @Volatile
         var isDragging = false
@@ -180,6 +183,13 @@ class DramaDetector(private val service: AccessibilityService) {
         }
     }
     
+    /** 用户滑动暂停到期后立刻恢复扫描，不等看门狗。 */
+    private val resumeRunnable = Runnable {
+        if (isEnabled() && !isDragging && !isUserScrollPaused()) {
+            detectAndAct(isWindowStateChange = false)
+        }
+    }
+
     // 看门狗
     private val watchdogRunnable = object : Runnable {
         override fun run() {
@@ -216,7 +226,7 @@ class DramaDetector(private val service: AccessibilityService) {
         // 场景：用户往回滑去看广告后面那点内容，广告还在屏幕上，
         // 引擎如果继续按规则上滑，就是在跟用户抢操作。
         if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
-            onScrollEvent()
+            onScrollEvent(event)
             return
         }
 
@@ -265,28 +275,45 @@ class DramaDetector(private val service: AccessibilityService) {
     }
 
     /**
-     * 滚动事件处理：区分「用户滑的」和「我自己滑的」。
+     * 滚动事件处理：区分「谁滑的」和「往哪个方向滑」。
      *
-     * 判据是时间：dispatchGesture 之后 1.2 秒内的滚动算自己造成的，
-     * 超过这个窗口还在滚，只能是用户手动操作。
+     * 两层判断：
+     * 1. **谁滑的**：dispatchGesture 之后 1.2 秒内的滚动算自己造成的，忽略。
+     *    不用手势回调精确标记是因为那个回调时机不可靠（有时不回调）。
+     * 2. **哪个方向**：只有「往回滑」才暂停。
+     *    - 往回滑（scrollDeltaY < 0，内容往后翻）= 用户在找已经看过的内容，
+     *      这时引擎再上滑就是在跟他抢。
+     *    - 往前滑（正常往下刷）= 用户就是在往下看，引擎该正常接管，
+     *      不能暂停 —— 否则「刷到广告」这个动作本身就会把自动跳广告拖慢。
      *
-     * 为什么不在手势回调里精确标记：dispatchGesture 的回调时机不可靠
-     * （有时不回调），拿时间窗做近似更稳；就算偶有误差，代价只是
-     * 多等或早恢复一个 3 秒暂停，不会造成误动作。
+     * 这个区分是实测出来的：一开始对所有滑动都暂停，抖音的广告响应
+     * 从 1 秒级被拖到 3–5 秒，因为刷到广告那一下也是滑动。
      */
-    private fun onScrollEvent() {
+    private fun onScrollEvent(event: AccessibilityEvent) {
         if (!isEnabled()) return
         val now = SystemClock.uptimeMillis()
         if (now - lastSelfGestureAt < SELF_GESTURE_GRACE_MS) {
             // 自己刚滑过，这个滚动是我造成的，忽略
             return
         }
-        // 用户手动滑动：暂停自动操作
+
+        // 方向：负值 = 内容往回滚（用户在看前面已看过的内容）
+        // 有些 App 不填这个字段（返回 0），此时按「不暂停」处理更安全：
+        // 宁可偶尔跟用户抢一下，也不要让自动化整体变慢。
+        val deltaY = runCatching { event.scrollDeltaY }.getOrDefault(0)
+        if (deltaY >= 0) {
+            // 往前滑或拿不到方向：不暂停，让引擎正常工作
+            return
+        }
+
         userScrollPausedUntil = now + USER_SCROLL_PAUSE_MS
-        // 用户都自己动手了，说明之前的自动补滑链该断了
         resetAdSwipeChain()
         sparseAdSinceAt = 0L
-        Log.d(TAG, "检测到用户手动滑动，暂停自动操作 ${USER_SCROLL_PAUSE_MS}ms")
+        Log.d(TAG, "用户往回滑(Δ=$deltaY)，暂停自动操作 ${USER_SCROLL_PAUSE_MS}ms")
+
+        // 暂停到期后主动扫一次，不干等看门狗（否则最长再等 3 秒）
+        handler.removeCallbacks(resumeRunnable)
+        handler.postDelayed(resumeRunnable, USER_SCROLL_PAUSE_MS + 80L)
     }
 
     /** 当前是否处在「用户刚滑过」的暂停窗口里。 */

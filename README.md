@@ -72,7 +72,7 @@ Android 的自动化边界一直卡在「其它 App 的界面碰不到」。无�
 
 ## 规则订阅
 
-规则包格式见 [docs/rules-schema.md](docs/rules-schema.md)。官方源是仓库里的两份规则包：[红果](rules/com.phoenix.read.json)、[抖音](rules/com.ss.android.ugc.aweme.json)。
+规则包格式见 [docs/rules-schema.md](docs/rules-schema.md)。官方源是仓库里的两份规则包：[红果](rules/com.phoenix.read.json)、[抖音](rules/com.ss.android.ugc.aweme.json)。**两条都随 App 打包并自动订阅，开箱即用，不用手动加地址**；首次安装没联网时也能用内置规则跑起来。
 
 | 项 | 说明 |
 |---|---|

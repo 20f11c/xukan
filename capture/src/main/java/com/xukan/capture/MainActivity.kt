@@ -74,6 +74,10 @@ private fun CaptureApp() {
     var adCount by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
+    // 更新检查状态
+    var checking by remember { mutableStateOf(false) }
+    var downloadState by remember { mutableStateOf<Updater.Result?>(null) }
+
     LaunchedEffect(Unit) {
         var tick = 0
         while (true) {
@@ -111,6 +115,13 @@ private fun CaptureApp() {
                 "刷目标应用时点悬浮条标记广告，同时抓下当时的节点树。",
                 fontSize = 13.sp,
                 color = Color(0xFF6A6A70),
+            )
+            Spacer(Modifier.height(2.dp))
+            // 版本号要能一眼看到：以前界面完全没有版本信息，装上后无从确认是不是新包
+            Text(
+                "版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                fontSize = 12.sp,
+                color = Color(0xFF9A9AA0),
             )
 
             Spacer(Modifier.height(18.dp))
@@ -209,6 +220,73 @@ private fun CaptureApp() {
                 StatRow("已标记广告", "$adCount 条")
                 StatRow("自动采集", "$count 次")
                 StatRow("今日快照", "$lines 条 · ${formatBytes(bytes)}")
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // —— 采集器自身更新 ——
+            Card {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("检查更新", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            when (val st = downloadState) {
+                                is Updater.Result.Progress -> {
+                                    val pct = if (st.total > 0) {
+                                        " ${st.downloaded * 100 / st.total}%"
+                                    } else ""
+                                    "下载中$pct · ${formatBytes(st.downloaded)}"
+                                }
+                                is Updater.Result.Done -> "下载完成，正在安装"
+                                is Updater.Result.Failed -> "失败：${st.reason}"
+                                null -> if (checking) "检查中…" else "采集器版本 ${BuildConfig.VERSION_NAME}"
+                            },
+                            fontSize = 12.sp,
+                            color = Color(0xFF6A6A70),
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (downloadState is Updater.Result.Progress) {
+                                Updater.cancel()
+                                downloadState = null
+                                return@OutlinedButton
+                            }
+                            checking = true
+                            downloadState = null
+                            scope.launch {
+                                val rel = withContext(Dispatchers.IO) { Updater.check(ctx) }
+                                checking = false
+                                if (rel == null) {
+                                    android.widget.Toast.makeText(
+                                        ctx, "已是最新版 ${BuildConfig.VERSION_NAME}",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                } else {
+                                    downloadState = Updater.Result.Progress(0, -1)
+                                    // download() 在 IO 线程回调，Compose state 必须回主线程改
+                                    val main = android.os.Handler(android.os.Looper.getMainLooper())
+                                    withContext(Dispatchers.IO) {
+                                        Updater.download(ctx, rel.url) { r ->
+                                            main.post {
+                                                downloadState = r
+                                                if (r is Updater.Result.Done) {
+                                                    Updater.install(ctx, r.uri)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !checking,
+                    ) {
+                        Text(
+                            if (downloadState is Updater.Result.Progress) "取消" else "检查更新",
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(18.dp))

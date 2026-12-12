@@ -116,10 +116,15 @@ jobs:
           # 调试版和正式版是两条独立版本线，这里读 DEBUG_* 常量，不能读 defaultConfig。
           VER=$(grep -oP 'val DEBUG_VERSION_NAME = "\K[^"]+' app/build.gradle.kts | head -1)
           CODE=$(grep -oP 'val DEBUG_VERSION_CODE = \K\d+' app/build.gradle.kts | head -1)
+          # 采集器是独立 App，版本号也独立，单独给一组标记行让它自己的更新器读。
+          CAP_VER=$(grep -oP 'versionName = "\K[^"]+' capture/build.gradle.kts | head -1)
+          CAP_CODE=$(grep -oP 'versionCode = \K\d+' capture/build.gradle.kts | head -1)
           BODY="dev 分支每次构建覆盖同一个包。带 .debug 后缀，可与正式版共存。调试版版本独立于正式版，按日常改动递增。
 
           xukan-version: ${VER}
-          xukan-code: ${CODE}"
+          xukan-code: ${CODE}
+          capture-version: ${CAP_VER}
+          capture-code: ${CAP_CODE}"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "续看 · 最新调试包" \
